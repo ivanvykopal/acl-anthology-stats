@@ -3,542 +3,728 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ACL Anthology — Author Statistics</title>
+<title>*CL conference statistics · ACL Anthology</title>
+<meta name="description" content="Papers, authors, institutions, countries and trends of the *CL conferences, built from the ACL Anthology.">
+<script>
+  // Apply the saved theme before first paint (no flash); "auto" follows the OS setting.
+  try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:ital,wght@0,400;0,600;0,700;1,400&display=swap">
 <style>
+  /* Tokens: one definition per colour, light-dark() picks by color-scheme. Teal accent on
+     cool grey; series colours are colour-blind-distinguishable and paired with direct labels. */
   :root {
     color-scheme: light dark;
-    --bg:#f7f8fb; --card:#ffffff; --fg:#171a21; --muted:#5c6572; --border:#e3e7ee;
-    --surface:#f1f3f7; --accent:#3b63d6; --accent-soft:#e8eefc; --pos:#1f8a4c; --neg:#c0392b;
-    --shadow:0 1px 2px rgb(16 24 40/.05), 0 1px 3px rgb(16 24 40/.06);
-    --shadow-lg:0 12px 40px rgb(0 0 0/.16);
-    --c1:#3b63d6; --c2:#e07b24; --c3:#1f9e6e; --c4:#c2399b; --c5:#7a5bd6; --c6:#8a6d1f;
-    --radius:12px;
+    --bg: light-dark(#f3f6f7, #0f1719);
+    --card: light-dark(#ffffff, #152024);
+    --surface: light-dark(#e9eef0, #1c2a2f);
+    --fg: light-dark(#14232b, #e3ecee);
+    --muted: light-dark(#4d5d66, #9db0b6);
+    --border: light-dark(#d3dde1, #283a40);
+    --accent: light-dark(#0b6b70, #5cc8c2);
+    --accent-strong: light-dark(#08565a, #8adcd7);
+    --accent-soft: light-dark(#dbeeee, #163a3c);
+    --on-accent: light-dark(#ffffff, #0f1719);
+    --pos: light-dark(#1b7442, #63d08f);
+    --neg: light-dark(#b0281f, #ff8f85);
+    --c1: light-dark(#1f6fb2, #6cb4f0);
+    --c2: light-dark(#c4621c, #f0a35e);
+    --c3: light-dark(#23855f, #55cf9c);
+    --c4: light-dark(#b23a66, #ef84aa);
+    --c5: light-dark(#7a6512, #d8c25a);
+    --c6: light-dark(#55656e, #b0c2c8);
+    --shadow: light-dark(0 1px 2px rgb(16 32 40/.06), none);
+    --shadow-lg: light-dark(0 16px 48px rgb(10 30 40/.18), 0 16px 48px rgb(0 0 0/.6));
+    --radius: 10px;
+    --top: 60px;
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg:#0f131a; --card:#161b24; --fg:#e6e9ef; --muted:#98a2b3; --border:#273040;
-      --surface:#1b222d; --accent:#7da2ff; --accent-soft:#1d2a45; --pos:#4cc38a; --neg:#ff7a6b;
-      --shadow:none; --shadow-lg:0 12px 40px rgb(0 0 0/.55);
-      --c1:#7da2ff; --c2:#f5a25d; --c3:#4cc38a; --c4:#f07acb; --c5:#a990ff; --c6:#d8b54a;
-    }
-  }
+  :root[data-theme=light] { color-scheme: light; }
+  :root[data-theme=dark] { color-scheme: dark; }
+
   * { box-sizing:border-box; }
-  body { font:15px/1.55 "Segoe UI", system-ui, sans-serif; color:var(--fg);
-    margin:0; background:var(--bg); }
-  .layout { display:grid; grid-template-columns:220px 1fr; min-height:100vh; }
+  html { scroll-padding-top:calc(var(--top) + 3.5rem); }
+  body { font:16px/1.55 "Atkinson Hyperlegible Next", "Segoe UI", system-ui, sans-serif;
+    color:var(--fg); margin:0; background:var(--bg); font-variant-numeric:tabular-nums; }
+  a { color:var(--accent); text-underline-offset:2px; }
+  a:hover { color:var(--accent-strong); }
+  :focus-visible { outline:3px solid var(--accent); outline-offset:2px; border-radius:4px; }
+  h1[tabindex="-1"]:focus { outline:none; }
+  .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);
+    white-space:nowrap; }
+  .skip { position:absolute; left:1rem; top:-3rem; z-index:60; background:var(--accent);
+    color:var(--on-accent); padding:.5rem .9rem; border-radius:8px; font-weight:600; }
+  .skip:focus { top:.6rem; }
+  button { font:inherit; color:inherit; }
+
+  /* Top bar */
+  .topbar { position:sticky; top:0; z-index:30; height:var(--top); display:flex; align-items:center;
+    gap:1rem; padding:0 1.25rem; background:var(--card); border-bottom:1px solid var(--border); }
+  .brand { display:flex; align-items:center; gap:.6rem; color:var(--fg); text-decoration:none;
+    font-weight:700; font-size:1.05rem; white-space:nowrap; }
+  .brand:hover { color:var(--fg); }
+  .brand .mark { font-size:1.35rem; line-height:1; color:var(--accent); font-weight:700;
+    letter-spacing:-.02em; }
+  .brand small { display:block; font-weight:400; color:var(--muted); font-size:.75rem; }
+  .menu-btn { display:none; border:1px solid var(--border); background:var(--card);
+    border-radius:8px; padding:.35rem .7rem; cursor:pointer; }
+  .search { position:relative; flex:1; max-width:560px; margin-left:auto; }
+  .search input { width:100%; padding:.55rem .8rem .55rem 2.2rem; border-radius:999px;
+    background:var(--surface); border:1px solid transparent; }
+  .search input:focus { background:var(--card); border-color:var(--accent); outline:none;
+    box-shadow:0 0 0 3px var(--accent-soft); }
+  .search svg { position:absolute; left:.75rem; top:50%; translate:0 -50%; width:16px; height:16px;
+    color:var(--muted); pointer-events:none; }
+  #search-list { position:absolute; left:0; right:0; top:calc(100% + 6px); margin:0; padding:.35rem;
+    list-style:none; background:var(--card); border:1px solid var(--border); border-radius:12px;
+    box-shadow:var(--shadow-lg); max-height:min(70vh, 520px); overflow-y:auto; z-index:40; }
+  #search-list li { display:grid; grid-template-columns:6.5rem 1fr; gap:.1rem .6rem; padding:.45rem .6rem;
+    border-radius:8px; cursor:pointer; }
+  #search-list li[aria-selected=true], #search-list li:hover { background:var(--accent-soft); }
+  #search-list .kind { color:var(--muted); font-size:.8rem; padding-top:.1rem; }
+  #search-list .meta { grid-column:2; color:var(--muted); font-size:.8rem; }
+  #search-list .empty { display:block; color:var(--muted); cursor:default; }
+  .theme { display:inline-flex; padding:3px; gap:2px; border-radius:999px; background:var(--surface); }
+  .theme button { border:0; background:none; border-radius:999px; padding:.3rem .7rem; cursor:pointer;
+    font-size:.85rem; color:var(--muted); }
+  .theme button[aria-pressed=true] { background:var(--card); color:var(--fg); box-shadow:var(--shadow);
+    font-weight:600; }
+
+  .layout { display:grid; grid-template-columns:232px minmax(0, 1fr); }
 
   /* Sidebar */
-  aside.nav { border-right:1px solid var(--border); background:var(--card);
-    padding:1.25rem .75rem; position:sticky; top:0; height:100vh; overflow-y:auto; }
-  .brand { font-weight:700; font-size:1rem; padding:0 .5rem 1.1rem; display:flex;
-    gap:.6rem; align-items:center; }
-  .brand .logo { width:30px; height:30px; border-radius:8px; background:var(--accent);
-    color:#fff; display:grid; place-items:center; font-size:.8rem; flex:none; }
-  .brand small { display:block; font-weight:400; color:var(--muted); font-size:.72rem; }
-  .nav-group { margin-bottom:.9rem; }
-  .nav-conf { font-size:.7rem; font-weight:700; letter-spacing:.08em; display:block; width:100%;
-    text-transform:uppercase; color:var(--muted); padding:.25rem .5rem; border:0;
-    background:none; font-family:inherit; text-align:left; cursor:pointer; border-radius:7px; }
-  .nav-conf:hover { background:var(--surface); color:var(--fg); }
-  .nav-conf.active { background:var(--accent-soft); color:var(--accent); }
-  .nav-vol { display:flex; justify-content:space-between; width:100%; border:0;
-    background:none; color:var(--fg); font:inherit; font-size:.88rem; padding:.3rem .55rem;
-    border-radius:7px; cursor:pointer; }
+  .sidebar { position:sticky; top:var(--top); height:calc(100vh - var(--top)); overflow-y:auto;
+    padding:1rem .75rem 2rem; border-right:1px solid var(--border); background:var(--card); }
+  .nav-home { display:block; padding:.4rem .6rem; border-radius:8px; color:var(--fg);
+    text-decoration:none; font-weight:600; margin-bottom:.75rem; }
+  .nav-home:hover { background:var(--surface); color:var(--fg); }
+  .nav-home[aria-current=page] { background:var(--accent-soft); color:var(--accent-strong); }
+  .nav-group { margin-bottom:1rem; }
+  .nav-conf, .nav-vol { color:var(--fg); text-decoration:none; }
+  .nav-conf:hover, .nav-vol:hover { color:var(--fg); }
+  .nav-conf { display:flex; justify-content:space-between; width:100%; border:0; background:none;
+    padding:.3rem .6rem; border-radius:8px; cursor:pointer; font-weight:700; text-align:left; }
+  .nav-conf small { font-weight:400; color:var(--muted); font-size:.75rem; }
+  .nav-conf:hover { background:var(--surface); }
+  .nav-conf[aria-current=page] { background:var(--accent-soft); color:var(--accent-strong); }
+  .nav-vol { display:flex; justify-content:space-between; width:100%; border:0; background:none;
+    font-size:.9rem; padding:.25rem .6rem .25rem 1.1rem; border-radius:8px; cursor:pointer; }
   .nav-vol:hover { background:var(--surface); }
-  .nav-vol.active { background:var(--accent-soft); color:var(--accent); font-weight:600; }
-  .nav-vol .n { color:var(--muted); font-size:.75rem; font-variant-numeric:tabular-nums; }
-  .nav-more { display:block; width:100%; border:0; background:none; color:var(--accent);
-    font:inherit; font-size:.8rem; text-align:left; padding:.25rem .55rem; border-radius:7px;
-    cursor:pointer; }
+  .nav-vol[aria-current=page] { background:var(--accent-soft); color:var(--accent-strong); font-weight:600; }
+  .nav-vol .n { color:var(--muted); font-size:.78rem; }
+  .nav-more { display:block; border:0; background:none; color:var(--accent); font-size:.82rem;
+    padding:.25rem .6rem .25rem 1.1rem; cursor:pointer; border-radius:8px; }
   .nav-more:hover { background:var(--surface); }
 
   /* Main */
-  main { padding:0 2rem 3rem; max-width:1240px; min-width:0; }
-  header.main-h { position:sticky; top:0; background:var(--bg); z-index:5;
-    padding:1.1rem 0 0; border-bottom:1px solid var(--border); }
-  .eyebrow { font-size:.75rem; font-weight:700; letter-spacing:.08em; color:var(--accent);
-    text-transform:uppercase; }
-  h1 { font-size:1.35rem; margin:.1rem 0 .1rem; letter-spacing:-.01em; line-height:1.3; }
-  .muted { color:var(--muted); font-size:.85rem; }
-  .tabs[hidden] { display:none; }
-  .tabs { display:flex; gap:.25rem; margin-top:.6rem; overflow-x:auto; }
-  .scopes { display:inline-flex; gap:2px; margin-top:.5rem; padding:3px; border-radius:9px;
-    background:var(--surface); border:1px solid var(--border); flex-wrap:wrap; }
-  .scope { border:0; background:none; font:inherit; font-size:.82rem; font-weight:600;
-    color:var(--muted); padding:.25rem .75rem; border-radius:6px; cursor:pointer; }
+  main { padding:0 2rem 4rem; max-width:1280px; min-width:0; outline:none; }
+  .page-h { padding:1.5rem 0 0; }
+  .crumbs { font-size:.85rem; color:var(--muted); display:flex; gap:.4rem; flex-wrap:wrap; }
+  .crumbs a { color:var(--muted); }
+  .crumbs a:hover { color:var(--accent); }
+  h1 { font-size:1.75rem; line-height:1.2; margin:.3rem 0 .35rem; letter-spacing:-.01em; }
+  .page-h .full-title { color:var(--muted); font-size:.9rem; margin:0; max-width:80ch; }
+  .lede { font-size:1.08rem; max-width:72ch; margin:.75rem 0 0; }
+  .muted { color:var(--muted); }
+  .scopes { display:inline-flex; gap:2px; margin-top:1rem; padding:3px; border-radius:10px;
+    background:var(--surface); flex-wrap:wrap; }
+  .scope { border:0; background:none; font-size:.88rem; font-weight:600; color:var(--muted);
+    padding:.35rem .8rem; border-radius:8px; cursor:pointer; }
   .scope:hover:not(:disabled) { color:var(--fg); }
-  .scope.active { background:var(--card); color:var(--accent); box-shadow:var(--shadow); }
-  .scope:disabled { opacity:.4; cursor:not-allowed; }
-  .scope .n { font-weight:400; color:var(--muted); margin-left:.3rem; font-size:.75rem;
-    font-variant-numeric:tabular-nums; }
-  .tab { border:0; background:none; font:inherit; font-weight:600; color:var(--muted);
-    padding:.5rem .9rem; cursor:pointer; border-bottom:2px solid transparent; white-space:nowrap; }
+  .scope[aria-pressed=true] { background:var(--card); color:var(--fg); box-shadow:var(--shadow); }
+  .scope:disabled { opacity:.45; cursor:not-allowed; }
+  .scope .n { font-weight:400; color:var(--muted); margin-left:.35rem; font-size:.8rem; }
+  .tabs { position:sticky; top:var(--top); z-index:10; background:var(--bg); display:flex; gap:.25rem;
+    margin-top:1rem; overflow-x:auto; border-bottom:1px solid var(--border); }
+  .tabs[hidden] { display:none; }
+  .tab { border:0; background:none; font-weight:600; color:var(--muted); padding:.7rem .9rem;
+    cursor:pointer; border-bottom:3px solid transparent; white-space:nowrap; }
   .tab:hover { color:var(--fg); }
-  .tab.active { color:var(--accent); border-bottom-color:var(--accent); }
+  .tab[aria-selected=true] { color:var(--fg); border-bottom-color:var(--accent); }
 
-  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(165px,1fr));
-    gap:.75rem; margin:1.25rem 0; }
+  /* Cards */
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:.75rem;
+    margin:1.25rem 0; }
   .card, .panel-box { background:var(--card); border:1px solid var(--border);
     border-radius:var(--radius); box-shadow:var(--shadow); }
   .card { padding:.85rem 1rem; }
-  .card .label { color:var(--muted); font-size:.78rem; display:block; }
-  .card b { display:block; font-size:1.5rem; font-variant-numeric:tabular-nums;
-    letter-spacing:-.01em; }
-  .card.link { cursor:pointer; } .card.link:hover, .card.link:focus-visible { border-color:var(--accent); }
-  .delta { font-size:.75rem; font-weight:600; font-variant-numeric:tabular-nums; }
+  .card .label { color:var(--muted); font-size:.85rem; display:block; }
+  .card b { display:block; font-size:1.6rem; line-height:1.25; letter-spacing:-.01em; }
+  .card .hint { display:block; color:var(--muted); font-size:.78rem; }
+  .card.link { cursor:pointer; } .card.link:hover { border-color:var(--accent); }
+  .delta { font-size:.82rem; font-weight:600; }
   .delta.up { color:var(--pos); } .delta.down { color:var(--neg); }
   .delta.flat { color:var(--muted); font-weight:400; }
 
-  .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(420px,1fr)); gap:1rem; }
-  .panel-box { padding:1rem 1.1rem 1.1rem; min-width:0; margin-bottom:1rem; }
-  .panel-box h2 { font-size:.95rem; margin:0 0 .15rem; }
-  .panel-box .sub { color:var(--muted); font-size:.8rem; margin:0 0 .6rem; }
-  h2 { font-size:1.05rem; margin:1.5rem 0 .6rem; }
+  .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(440px,100%),1fr)); gap:1rem; }
+  .panel-box { padding:1.1rem 1.25rem 1.2rem; min-width:0; margin-bottom:1rem; }
+  .panel-box > h2, .panel-box > summary h2 { font-size:1.12rem; margin:0 0 .2rem; }
+  .panel-box .sub { color:var(--muted); font-size:.88rem; margin:0 0 .7rem; max-width:80ch; }
+  .takeaway { margin:.1rem 0 .7rem; max-width:80ch; }
+  h2 { font-size:1.12rem; margin:1.75rem 0 .6rem; }
+  details.panel-box > summary { cursor:pointer; list-style:none; display:flex; gap:.6rem;
+    align-items:baseline; }
+  details.panel-box > summary::-webkit-details-marker { display:none; }
+  details.panel-box > summary::before { content:"▸"; color:var(--accent); transition:rotate .15s; }
+  details.panel-box[open] > summary::before { rotate:90deg; }
+  details.panel-box > summary .sub { margin:0; }
+  details.panel-box[open] > summary { margin-bottom:.8rem; }
+
+  /* Generated facts on Home */
+  .facts { list-style:none; margin:0; padding:0; display:grid; gap:.1rem; }
+  .facts li { display:grid; grid-template-columns:1.6rem 1fr; padding:.55rem 0;
+    border-bottom:1px solid var(--border); max-width:90ch; }
+  .facts li:last-child { border-bottom:0; }
+  .facts .ic { color:var(--accent); font-weight:700; }
 
   /* SVG charts */
   svg.chart { width:100%; height:auto; display:block; overflow:visible; }
-  svg.chart text { fill:var(--muted); font-size:11px; font-variant-numeric:tabular-nums; }
+  svg.chart text { fill:var(--muted); font-size:12px; font-family:inherit; }
+  svg.chart text.lbl { fill:var(--fg); font-size:12.5px; }
   svg.chart .grid { stroke:var(--border); }
+  svg.chart .zero { stroke:var(--muted); }
   svg.chart .bar { fill:var(--accent); }
   svg.chart .bar:hover, svg.chart .pt:hover { opacity:.75; }
-  svg.chart .line { fill:none; stroke-width:2.2; }
-  .legend { display:flex; flex-wrap:wrap; gap:.4rem .9rem; font-size:.8rem; margin:.25rem 0 .5rem; }
-  .legend span::before { content:""; display:inline-block; width:10px; height:10px;
-    border-radius:3px; background:var(--sw); margin-right:.35rem; vertical-align:-1px; }
-  #tip { position:fixed; pointer-events:none; z-index:40; background:var(--fg); color:var(--bg);
-    font-size:.78rem; padding:.3rem .55rem; border-radius:6px; opacity:0; transition:opacity .1s;
+  svg.chart .line { fill:none; stroke-width:2.4; stroke-linejoin:round; stroke-linecap:round; }
+  .legend { display:flex; flex-wrap:wrap; gap:.35rem 1rem; font-size:.85rem; margin:.2rem 0 .6rem; }
+  .legend span::before { content:""; display:inline-block; width:11px; height:11px;
+    border-radius:3px; background:var(--sw); margin-right:.4rem; vertical-align:-1px; }
+  .legend span.tick::before { width:3px; border-radius:1px; background:var(--fg); opacity:.7; }
+  #tip { position:fixed; pointer-events:none; z-index:70; background:var(--fg); color:var(--bg);
+    font-size:.82rem; padding:.35rem .6rem; border-radius:6px; opacity:0; transition:opacity .1s;
     white-space:nowrap; }
+
+  /* "Show as table" under each chart */
+  details.as-table { margin-top:.5rem; font-size:.85rem; }
+  details.as-table summary { cursor:pointer; color:var(--accent); width:max-content; }
+  details.as-table .scroll { overflow:auto; max-height:360px; margin-top:.4rem;
+    border:1px solid var(--border); border-radius:8px; }
+  details.as-table th { cursor:default; }
 
   /* Horizontal bars (HTML) */
   .hbars { display:grid; grid-template-columns:minmax(120px,max-content) 1fr auto;
-    gap:.3rem .65rem; align-items:center; font-size:.84rem; }
-  .hbars .lab { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:280px; }
-  .hbars .track { background:var(--surface); border-radius:4px; height:12px; position:relative; }
+    gap:.35rem .7rem; align-items:center; font-size:.88rem; }
+  .hbars .lab { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:300px; }
+  .hbars .track { background:var(--surface); border-radius:4px; height:14px; position:relative; }
   .hbars .fill { background:var(--accent); border-radius:4px; height:100%; }
-  .hbars .ghost { position:absolute; top:-2px; bottom:-2px; width:2px; background:var(--fg);
-    opacity:.55; border-radius:1px; }
-  .hbars .val { color:var(--muted); font-variant-numeric:tabular-nums; text-align:right;
-    font-size:.78rem; }
+  .hbars .ghost { position:absolute; top:-3px; bottom:-3px; width:3px; background:var(--fg);
+    opacity:.7; border-radius:1px; }
+  .hbars .val { color:var(--muted); text-align:right; font-size:.82rem; }
 
   /* Stacked bar */
-  .stack { display:flex; height:22px; border-radius:6px; overflow:hidden; margin:.4rem 0 .6rem; }
-  .stack div { min-width:2px; }
+  .stack { display:flex; height:26px; border-radius:6px; overflow:hidden; margin:.4rem 0 .6rem; gap:2px; }
+  .stack div { min-width:3px; }
 
   /* Meters */
-  .meter { margin:.55rem 0; }
-  .meter .top { display:flex; justify-content:space-between; font-size:.84rem; }
-  .meter .top b { font-variant-numeric:tabular-nums; }
+  .meter { margin:.6rem 0; }
+  .meter .top { display:flex; justify-content:space-between; font-size:.9rem; gap:1rem; }
   .meter .track { background:var(--surface); height:8px; border-radius:4px; margin:.25rem 0 .1rem; }
   .meter .fill { background:var(--accent); height:100%; border-radius:4px; }
-  .meter .hint { color:var(--muted); font-size:.75rem; }
+  .meter .hint { color:var(--muted); font-size:.8rem; }
 
   /* Heatmap */
-  table.heat { font-size:.8rem; }
+  table.heat { font-size:.82rem; }
   table.heat td, table.heat th { text-align:center; padding:.35rem .4rem; border:0;
     position:static; cursor:default; background:none; }
   table.heat th:first-child, table.heat td:first-child { text-align:left; white-space:nowrap;
     position:sticky; left:0; background:var(--card); z-index:1; }
-  table.heat td.cell { border-radius:4px; font-variant-numeric:tabular-nums; }
+  table.heat td.cell { border-radius:4px; }
 
-  /* Topic trend rows: name | sparkline | latest share | change */
+  /* Sparkline rows */
   .sparks { display:grid; grid-template-columns:max-content minmax(120px,1fr) auto auto;
-    column-gap:1.25rem; align-items:center; font-size:.85rem; }
+    column-gap:1.25rem; align-items:center; font-size:.9rem; }
   .sparks > * { padding:.3rem 0; border-bottom:1px solid var(--border); }
-  .sparks .h { color:var(--muted); font-size:.72rem; text-transform:uppercase; letter-spacing:.04em; }
+  .sparks .h { color:var(--muted); font-size:.8rem; font-weight:600; }
   .sparks svg { width:100%; height:30px; display:block; }
-  .sparks .spark-line { fill:none; stroke:var(--accent); stroke-width:1.75; vector-effect:non-scaling-stroke; }
-  .sparks .spark-area { fill:color-mix(in srgb, var(--accent) 14%, transparent); stroke:none; }
+  .spark-line { fill:none; stroke:var(--accent); stroke-width:1.75; vector-effect:non-scaling-stroke; }
+  .spark-area { fill:color-mix(in srgb, var(--accent) 16%, transparent); stroke:none; }
   .sparks .now { font-weight:600; }
+  td.spark { min-width:150px; width:22%; }
+  td.spark svg { width:100%; height:34px; display:block; }
 
-  /* Word cloud-ish term list */
-  .terms { display:flex; flex-wrap:wrap; gap:.35rem .5rem; align-items:baseline; }
+  .terms { display:flex; flex-wrap:wrap; gap:.35rem .6rem; align-items:baseline; }
   .terms span { color:var(--accent); line-height:1.2; }
-  .terms span small { color:var(--muted); font-size:.7rem; margin-left:.15rem; }
+  .terms span small { color:var(--muted); font-size:.72rem; margin-left:.15rem; }
 
-  .controls { display:flex; gap:.75rem; flex-wrap:wrap; align-items:center; margin:.25rem 0 .9rem; }
+  .controls { display:flex; gap:.75rem 1rem; flex-wrap:wrap; align-items:center; margin:.25rem 0 .9rem; }
   input, select { padding:.45rem .65rem; border:1px solid var(--border); border-radius:8px;
-    background:var(--card); color:var(--fg); font:inherit; }
-  input:focus, select:focus, button:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
-  input[type=search] { flex:1; min-width:200px; }
-  .count { color:var(--muted); font-size:.85rem; margin-left:auto; }
-  label { font-size:.85rem; color:var(--muted); }
+    background:var(--card); color:var(--fg); font:inherit; font-size:.92rem; }
+  input[type=checkbox] { accent-color:var(--accent); width:1rem; height:1rem; vertical-align:-2px; }
+  .controls input[type=search] { flex:1; min-width:200px; }
+  .count { color:var(--muted); font-size:.88rem; margin-left:auto; }
+  label { font-size:.9rem; color:var(--muted); }
 
-  /* Scrollbars in the theme colors: thin muted thumb on a transparent track. Standard
-     properties for Chrome/Edge/Firefox; the ::-webkit rules cover Safari. */
   * { scrollbar-width:thin; scrollbar-color:color-mix(in srgb, var(--muted) 45%, transparent) transparent; }
-  ::-webkit-scrollbar { width:8px; height:8px; }
-  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background:transparent; }
-  ::-webkit-scrollbar-thumb { background:color-mix(in srgb, var(--muted) 45%, transparent);
-    border-radius:8px; border:2px solid transparent; background-clip:padding-box; }
-  ::-webkit-scrollbar-thumb:hover { background-color:var(--muted); }
 
-  /* Own scroll area: wide tables scroll sideways, long ones scroll inside it, and the
-     sticky header row stays visible below the page header in both directions. */
+  /* Tables scroll inside their own box; the sticky header row stays visible. */
   .table-wrap { background:var(--card); border:1px solid var(--border);
     border-radius:var(--radius); box-shadow:var(--shadow); overflow:auto;
-    max-height:calc(100vh - var(--hdr,128px) - 1.5rem); }
-  table { border-collapse:collapse; width:100%; font-size:.88rem; }
+    max-height:calc(100vh - var(--hdr,120px) - 1.5rem); }
+  .panel-box .table-wrap { box-shadow:none; }
+  table { border-collapse:collapse; width:100%; font-size:.9rem; }
   th, td { padding:.5rem .75rem; border-bottom:1px solid var(--border); text-align:left; }
   tbody tr:last-child td { border-bottom:0; }
-  th { cursor:pointer; user-select:none; background:var(--surface); position:sticky;
-    top:0; font-size:.75rem; text-transform:uppercase; letter-spacing:.04em;
-    color:var(--muted); z-index:2; }
+  th { background:var(--surface); position:sticky; top:0; font-size:.82rem; font-weight:600;
+    color:var(--muted); z-index:2; white-space:nowrap; }
+  th[data-k], th[data-ik], th[data-ak] { cursor:pointer; user-select:none; }
   th[aria-sort=ascending]::after { content:" ▲"; } th[aria-sort=descending]::after { content:" ▼"; }
-  tbody tr:hover td { background:var(--surface); }
-  .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  tbody tr:hover td { background:color-mix(in srgb, var(--surface) 60%, transparent); }
+  .num { text-align:right; white-space:nowrap; }
   .inline-bar { display:inline-block; height:6px; background:var(--accent); border-radius:3px;
-    opacity:.55; margin-left:.5rem; vertical-align:middle; }
-  .name-btn { border:0; background:none; color:var(--accent); font:inherit; cursor:pointer;
-    padding:0; text-align:left; }
+    opacity:.6; margin-left:.5rem; vertical-align:middle; }
+  .name-btn { border:0; background:none; color:var(--accent); cursor:pointer;
+    padding:0; text-align:left; font-weight:600; }
   .name-btn:hover { text-decoration:underline; }
-  .note { border:1px solid var(--border); border-left:4px solid var(--accent); padding:.7rem 1rem;
-    border-radius:8px; background:var(--card); font-size:.85rem; color:var(--muted); margin:1.25rem 0 1rem; }
+  .note { border:1px solid var(--border); border-left:4px solid var(--accent); padding:.75rem 1rem;
+    border-radius:8px; background:var(--card); font-size:.9rem; color:var(--muted); margin:1.25rem 0 1rem;
+    max-width:100ch; }
 
-  /* Author panel */
-  .backdrop { position:fixed; inset:0; background:rgb(0 0 0/.35); opacity:0;
-    pointer-events:none; transition:opacity .2s; z-index:20; }
+  /* Side panel (modal dialog) */
+  .backdrop { position:fixed; inset:0; background:rgb(0 0 0/.4); opacity:0;
+    pointer-events:none; transition:opacity .2s; z-index:45; }
   .backdrop.open { opacity:1; pointer-events:auto; }
-  .panel { position:fixed; top:0; right:0; width:min(500px,100vw); height:100vh;
+  .panel { position:fixed; top:0; right:0; width:min(540px,100vw); height:100vh;
     background:var(--card); border-left:1px solid var(--border); box-shadow:var(--shadow-lg);
-    transform:translateX(100%); transition:transform .22s ease; z-index:21;
-    display:flex; flex-direction:column; }
-  .panel.open { transform:none; }
+    transform:translateX(100%); visibility:hidden; transition:transform .22s ease, visibility 0s .22s;
+    z-index:50; display:flex; flex-direction:column; }
+  .panel.open { transform:none; visibility:visible; transition:transform .22s ease; }
   .panel-h { display:flex; align-items:flex-start; gap:1rem; padding:1.1rem 1.25rem;
     border-bottom:1px solid var(--border); }
-  .panel-h h3 { margin:0; font-size:1.15rem; }
-  .panel-h .muted { margin:.2rem 0 0; }
-  .x { border:0; background:none; font-size:1.25rem; cursor:pointer; color:var(--muted);
-    line-height:1; padding:.2rem; }
+  .panel-h h2 { margin:0; font-size:1.25rem; }
+  .panel-h p { margin:.25rem 0 0; font-size:.9rem; }
+  .x { border:1px solid var(--border); background:none; font-size:1rem; cursor:pointer; color:var(--muted);
+    line-height:1; padding:.4rem .55rem; border-radius:8px; }
   .x:hover { color:var(--fg); }
   .panel-b { overflow-y:auto; padding:.5rem 1.25rem 2rem; }
-  .panel-b h4 { font-size:.75rem; text-transform:uppercase; letter-spacing:.06em;
-    color:var(--muted); margin:1.25rem 0 .5rem; }
-  .pub { padding:.5rem 0; border-bottom:1px solid var(--border); font-size:.9rem; }
-  .pub a { color:var(--fg); text-decoration:none; font-weight:500; }
+  .panel-b h3 { font-size:.95rem; margin:1.4rem 0 .5rem; }
+  .panel-b p.muted { font-size:.85rem; margin:.2rem 0 .5rem; }
+  .pub { padding:.55rem 0; border-bottom:1px solid var(--border); font-size:.92rem; }
+  .pub a { color:var(--fg); text-decoration:none; font-weight:600; }
   .pub a:hover { color:var(--accent); text-decoration:underline; }
-  .badge { font-size:.65rem; background:var(--accent-soft); color:var(--accent);
-    border-radius:4px; padding:.1rem .35rem; margin-left:.4rem; vertical-align:middle;
+  .badge { font-size:.72rem; background:var(--accent-soft); color:var(--accent-strong);
+    border-radius:4px; padding:.1rem .4rem; margin-left:.4rem; vertical-align:middle;
     font-weight:600; white-space:nowrap; }
-  .badge.award { background:color-mix(in srgb, var(--c2) 18%, transparent); color:var(--c2); }
+  .badge.award { background:color-mix(in srgb, var(--c2) 18%, transparent); color:var(--fg); }
   .badge.warn { background:color-mix(in srgb, var(--neg) 15%, transparent); color:var(--neg); }
-  .who { display:block; color:var(--muted); font-size:.75rem; }
-  #p-id a { color:var(--accent); }
-  .pub .co { display:block; color:var(--muted); font-size:.78rem; margin-top:.1rem; }
+  .who { display:block; color:var(--muted); font-size:.8rem; }
+  .pub .co { display:block; color:var(--muted); font-size:.82rem; margin-top:.1rem; }
 
   .error { border:1px solid var(--border); border-left:4px solid var(--neg);
     padding:1rem 1.25rem; border-radius:8px; background:var(--card); margin-top:1rem; }
 
-  @media (max-width:800px) {
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before { transition:none !important; animation:none !important; }
+  }
+  @media (max-width:900px) {
     .layout { grid-template-columns:1fr; }
-    aside.nav { position:static; height:auto; }
-    main { padding:0 1rem 2rem; }
-    .grid2 { grid-template-columns:1fr; }
+    .menu-btn { display:inline-block; }
+    .brand small { display:none; }
+    .sidebar { position:fixed; left:0; top:var(--top); width:min(300px, 85vw); z-index:35;
+      transform:translateX(-100%); visibility:hidden; transition:transform .2s, visibility 0s .2s;
+      box-shadow:var(--shadow-lg); }
+    .sidebar.open { transform:none; visibility:visible; transition:transform .2s; }
+    main { padding:0 1rem 3rem; }
     th { position:static; }
+  }
+  @media (max-width:640px) {
+    .topbar { gap:.5rem; padding:0 .75rem; }
+    .brand span:not(.mark) { display:none; }
+    .theme button { padding:.3rem .5rem; font-size:.78rem; }
+    h1 { font-size:1.4rem; }
   }
 </style>
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <button class="menu-btn" id="menu-btn" aria-controls="sidebar" aria-expanded="false">Browse</button>
+  <a class="brand" href="#" aria-label="*CL conference statistics, home">
+    <span class="mark" aria-hidden="true">*CL</span>
+    <span>Conference statistics<small>from the ACL Anthology</small></span>
+  </a>
+  <div class="search" role="search">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M11 11l3.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    <label for="search" class="sr-only">Find a conference, edition, person or institution</label>
+    <input id="search" type="search" role="combobox" aria-expanded="false" aria-controls="search-list"
+      aria-autocomplete="list" autocomplete="off" spellcheck="false"
+      placeholder="Find a conference, person or institution">
+    <ul id="search-list" role="listbox" aria-label="Search results" hidden></ul>
+  </div>
+  <div class="theme" role="group" aria-label="Colour theme">
+    <button data-theme-set="light" aria-pressed="false">Light</button>
+    <button data-theme-set="dark" aria-pressed="false">Dark</button>
+    <button data-theme-set="auto" aria-pressed="true" title="Follow the system setting">Auto</button>
+  </div>
+</header>
 <div class="layout">
-  <aside class="nav">
-    <div class="brand"><span class="logo">ACL</span>
-      <div>ACL Anthology<small>author &amp; institution statistics</small></div></div>
+  <nav class="sidebar" id="sidebar" aria-label="Conferences">
+    <a class="nav-home" href="#" id="nav-home">Home: all conferences</a>
     <div id="nav"></div>
-  </aside>
-  <main>
-    <header class="main-h" id="hdr">
-      <div class="eyebrow" id="eyebrow"></div>
-      <h1 id="title">Author Statistics</h1>
-      <div class="muted" id="src"></div>
-      <div class="scopes" id="scopes" role="group" aria-label="Scope"></div>
-      <div class="tabs" role="tablist">
-        <button class="tab active" data-tab="overview">Overview</button>
-        <button class="tab" data-tab="authors">Authors</button>
-        <button class="tab" data-tab="inst">Institutions</button>
-        <button class="tab" data-tab="collab">Collaboration</button>
-        <button class="tab" data-tab="awards" id="tab-awards">Awards</button>
-        <button class="tab" data-tab="topics">Topics</button>
-        <button class="tab" data-tab="trends">Trends</button>
+  </nav>
+  <main id="main" tabindex="-1">
+    <section id="view-home" aria-labelledby="home-h">
+      <div class="page-h">
+        <h1 id="home-h">How the *CL conferences are changing</h1>
+        <p class="lede" id="home-lede"></p>
       </div>
-    </header>
-
-    <section id="view-overview">
-      <div class="cards" id="cards"></div>
+      <div class="cards" id="home-cards"></div>
+      <section class="panel-box" aria-labelledby="glance-h">
+        <h2 id="glance-h">Conferences at a glance</h2>
+        <p class="sub">The latest main conference of each series. Open a conference for all its
+          editions, or a year for its authors, institutions and awards.</p>
+        <div class="table-wrap"><table id="glance"></table></div>
+      </section>
+      <section class="panel-box" aria-labelledby="facts-h">
+        <h2 id="facts-h">What has changed</h2>
+        <p class="sub" id="facts-sub"></p>
+        <ul class="facts" id="facts"></ul>
+      </section>
+      <section class="panel-box" aria-labelledby="cmp-h">
+        <h2 id="cmp-h">Compare conferences</h2>
+        <p class="takeaway" id="cmp-take"></p>
+        <div class="controls">
+          <label>Measure <select id="cmp-metric"></select></label>
+          <label>Papers in <select id="cmp-scope"></select></label>
+          <label>Years <select id="cmp-from"></select></label>
+        </div>
+        <p class="sub" id="cmp-sub"></p>
+        <div id="cmp-chart"></div>
+      </section>
       <div class="grid2">
-        <div class="panel-box">
-          <h2>Team size</h2>
-          <p class="sub">Papers by number of authors. Dashed line marks the median.</p>
-          <div id="team-chart"></div>
-        </div>
-        <div class="panel-box">
-          <h2>Papers per author</h2>
-          <p class="sub">Authors by paper count in this volume (log scale).</p>
-          <div id="ppa-chart"></div>
-        </div>
-      </div>
-      <div class="grid2">
-        <div class="panel-box">
-          <h2 id="tracks-h">Paper types</h2>
-          <p class="sub" id="tracks-sub">Share of papers per sub-volume.</p>
-          <div id="tracks"></div>
-        </div>
-        <div class="panel-box">
-          <h2>Community structure</h2>
-          <p class="sub">How concentrated and connected the author population is.</p>
-          <div id="meters"></div>
-        </div>
+        <section class="panel-box" aria-labelledby="geo-h">
+          <h2 id="geo-h">Where papers come from</h2>
+          <p class="takeaway" id="geo-take"></p>
+          <div class="controls"><label>Conference <select id="geo-conf"></select></label></div>
+          <div id="geo-chart"></div>
+          <p class="sub" id="geo-sub"></p>
+        </section>
+        <section class="panel-box" aria-labelledby="sector-h">
+          <h2 id="sector-h">Industry and academia</h2>
+          <p class="takeaway" id="sector-take"></p>
+          <div class="controls"><label>Conference <select id="sector-conf"></select></label></div>
+          <div id="sector-chart"></div>
+          <p class="sub" id="sector-sub"></p>
+        </section>
       </div>
     </section>
 
-    <section id="view-authors" hidden>
+    <div id="page" hidden>
+      <div class="page-h" id="hdr">
+        <nav class="crumbs" aria-label="Breadcrumb" id="crumbs"></nav>
+        <h1 id="title"></h1>
+        <p class="full-title" id="src"></p>
+        <p class="lede" id="lede"></p>
+        <div class="scopes" id="scopes" role="group" aria-label="Which papers"></div>
+      </div>
+      <div class="tabs" role="tablist" aria-label="Edition sections" id="tabs">
+        <button class="tab" role="tab" id="tab-overview" data-tab="overview" aria-controls="view-overview">Summary</button>
+        <button class="tab" role="tab" id="tab-authors" data-tab="authors" aria-controls="view-authors">Authors</button>
+        <button class="tab" role="tab" id="tab-inst" data-tab="inst" aria-controls="view-inst">Institutions &amp; countries</button>
+        <button class="tab" role="tab" id="tab-collab" data-tab="collab" aria-controls="view-collab">Collaboration</button>
+        <button class="tab" role="tab" id="tab-awards" data-tab="awards" aria-controls="view-awards">Awards</button>
+        <button class="tab" role="tab" id="tab-topics" data-tab="topics" aria-controls="view-topics">Topics</button>
+      </div>
+
+    <section id="view-overview" role="tabpanel" aria-labelledby="tab-overview">
+      <div class="cards" id="cards"></div>
+      <div class="grid2">
+        <section class="panel-box">
+          <h2>How many authors per paper</h2>
+          <p class="takeaway" id="team-take"></p>
+          <div id="team-chart"></div>
+        </section>
+        <section class="panel-box">
+          <h2 id="tracks-h">Paper types</h2>
+          <p class="sub" id="tracks-sub"></p>
+          <div id="tracks"></div>
+        </section>
+      </div>
+      <div class="grid2">
+        <section class="panel-box" id="sector-box">
+          <h2>Industry and academia</h2>
+          <p class="takeaway" id="ed-sector-take"></p>
+          <div id="ed-sector"></div>
+        </section>
+        <section class="panel-box" id="ed-country-box">
+          <h2>Top countries</h2>
+          <p class="takeaway" id="ed-country-take"></p>
+          <div id="ed-countries"></div>
+        </section>
+      </div>
+      <details class="panel-box">
+        <summary><h2>More about the author community</h2>
+          <span class="sub">Prolific authors, concentration, data coverage</span></summary>
+        <div class="grid2">
+          <div>
+            <h3>Papers per author</h3>
+            <p class="sub">How many authors have 1, 2, 3 … papers here (log scale).</p>
+            <div id="ppa-chart"></div>
+          </div>
+          <div>
+            <h3>Community structure</h3>
+            <div id="meters"></div>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <section id="view-authors" role="tabpanel" aria-labelledby="tab-authors" hidden>
       <div class="controls" style="margin-top:1.25rem">
-        <input type="search" id="q" placeholder="Filter by name…">
-        <label>min papers <input type="number" id="min" value="1" min="1" style="width:5rem"></label>
-        <span class="count" id="count"></span>
+        <label class="sr-only" for="q">Filter authors</label>
+        <input type="search" id="q" placeholder="Filter by name or affiliation…">
+        <label>At least <input type="number" id="min" value="1" min="1" style="width:4.5rem"> papers</label>
+        <span class="count" id="count" aria-live="polite"></span>
       </div>
       <div class="table-wrap"><table>
+        <caption class="sr-only">Authors of this edition; activate a column header to sort.</caption>
         <thead><tr>
-          <th data-k="rank">#</th>
-          <th data-k="name">Name</th>
-          <th class="num" data-k="papers">Papers</th>
-          <th class="num" data-k="first">1st-author</th>
-          <th class="num" data-k="awards" title="Papers in this volume with an Anthology award tag">Awards</th>
-          <th class="num" data-k="ncoauth">Co-authors</th>
+          <th data-k="rank" scope="col">#</th>
+          <th data-k="name" scope="col">Name</th>
+          <th class="num" data-k="papers" scope="col">Papers</th>
+          <th class="num" data-k="first" scope="col">As first author</th>
+          <th class="num" data-k="awards" scope="col" title="Papers in this edition with an Anthology award tag">Awards</th>
+          <th class="num" data-k="ncoauth" scope="col">Co-authors</th>
         </tr></thead>
         <tbody id="rows"></tbody>
       </table></div>
     </section>
 
-    <section id="view-inst" hidden>
+    <section id="view-inst" role="tabpanel" aria-labelledby="tab-inst" hidden>
       <div class="note" id="inst-note"></div>
-      <div class="panel-box" id="inst-chart-box">
-        <h2>Top institutions</h2>
-        <p class="sub">Papers with ≥1 author from the institution; tick marks first-authored papers.</p>
-        <div id="inst-chart"></div>
+      <div class="grid2">
+        <section class="panel-box" id="inst-chart-box">
+          <h2>Institutions with most papers</h2>
+          <p class="sub">Papers with at least one author from the institution.</p>
+          <div id="inst-chart"></div>
+        </section>
+        <section class="panel-box" id="country-box">
+          <h2>Countries</h2>
+          <p class="sub" id="country-sub"></p>
+          <div id="countries"></div>
+        </section>
       </div>
-      <div class="panel-box" id="country-box">
-        <h2>Countries</h2>
-        <p class="sub" id="country-sub"></p>
-        <div id="countries"></div>
-      </div>
+      <h2>All institutions</h2>
       <div class="controls">
+        <label class="sr-only" for="iq">Filter institutions</label>
         <input type="search" id="iq" placeholder="Filter by institution…">
-        <label>min papers <input type="number" id="imin" value="1" min="1" style="width:5rem"></label>
-        <span class="count" id="icount"></span>
+        <label>At least <input type="number" id="imin" value="1" min="1" style="width:4.5rem"> papers</label>
+        <span class="count" id="icount" aria-live="polite"></span>
       </div>
       <div class="table-wrap"><table>
+        <caption class="sr-only">Institutions of this edition; activate a column header to sort.</caption>
         <thead><tr>
-          <th data-ik="rank">#</th>
-          <th data-ik="name">Institution</th>
-          <th data-ik="country">Country</th>
-          <th class="num" data-ik="papers">Papers</th>
-          <th class="num" data-ik="share">% of papers</th>
-          <th class="num" data-ik="first">1st-author</th>
-          <th class="num" data-ik="awards" title="Papers with an Anthology award tag">Awards</th>
-          <th class="num" data-ik="lead">Lead %</th>
-          <th class="num" data-ik="last">Last-author</th>
-          <th class="num" data-ik="solo">Single-inst.</th>
-          <th data-ik="partner">Top partner</th>
-          <th class="num" data-ik="conc" title="Share of joint-paper links that go to its 3 most frequent partners">Top-3 partner share</th>
-          <th class="num" data-ik="authors">Authors</th>
+          <th data-ik="rank" scope="col">#</th>
+          <th data-ik="name" scope="col">Institution</th>
+          <th data-ik="country" scope="col">Country</th>
+          <th data-ik="sector" scope="col">Sector</th>
+          <th class="num" data-ik="papers" scope="col">Papers</th>
+          <th class="num" data-ik="share" scope="col">Share of papers</th>
+          <th class="num" data-ik="first" scope="col">As first author</th>
+          <th class="num" data-ik="awards" scope="col" title="Papers with an Anthology award tag">Awards</th>
+          <th class="num" data-ik="lead" scope="col" title="Share of its papers with a first author from it">Leads</th>
+          <th class="num" data-ik="last" scope="col">As last author</th>
+          <th class="num" data-ik="solo" scope="col" title="Share of its papers with no other institution">On its own</th>
+          <th data-ik="partner" scope="col">Top partner</th>
+          <th class="num" data-ik="authors" scope="col">Authors</th>
         </tr></thead>
         <tbody id="irows"></tbody>
       </table></div>
     </section>
 
-    <section id="view-collab" hidden>
+    <section id="view-collab" role="tabpanel" aria-labelledby="tab-collab" hidden>
       <div class="note" id="collab-note"></div>
-      <div class="panel-box" id="pairs-box">
-        <h2>Institution pairs</h2>
+      <section class="panel-box" id="pairs-box">
+        <h2>Institutions that publish together</h2>
         <p class="sub" id="pairs-sub"></p>
         <div id="pairs"></div>
-      </div>
-      <div class="panel-box" id="net-box">
-        <h2>Institution network</h2>
+      </section>
+      <section class="panel-box" id="cpairs-box">
+        <h2>Countries that publish together</h2>
+        <p class="sub" id="cpairs-sub"></p>
+        <div id="cpairs"></div>
+      </section>
+      <details class="panel-box" id="net-box">
+        <summary><h2>Collaboration network</h2><span class="sub">A map of the largest institutions and their joint papers</span></summary>
         <p class="sub" id="net-sub"></p>
         <div class="controls">
-          <label>institutions <select id="net-n"><option>30</option><option selected>50</option><option>80</option></select></label>
-          <label>min shared papers <input type="number" id="net-min" value="2" min="1" style="width:5rem"></label>
+          <label>Institutions <select id="net-n"><option>30</option><option selected>50</option><option>80</option></select></label>
+          <label>At least <input type="number" id="net-min" value="2" min="1" style="width:4.5rem"> shared papers</label>
         </div>
         <div class="legend" id="net-legend"></div>
         <div id="net"></div>
-      </div>
-      <div class="panel-box" id="cpairs-box">
-        <h2>Country pairs</h2>
-        <p class="sub" id="cpairs-sub"></p>
-        <div id="cpairs"></div>
-      </div>
-      <div class="panel-box" id="pt-box">
-        <h2>Institution pair trends</h2>
+      </details>
+      <details class="panel-box" id="pt-box">
+        <summary><h2>Institution pairs over the years</h2><span class="sub">Joint papers per edition of this conference</span></summary>
         <p class="sub" id="pt-sub"></p>
         <div class="controls">
+          <label class="sr-only" for="pt-q">Show pairs involving</label>
           <input type="search" id="pt-q" placeholder="Show pairs involving…">
-          <label>show <select id="pt-n"><option>5</option><option selected>8</option><option>12</option></select></label>
+          <label>Show <select id="pt-n"><option>4</option><option selected>6</option><option>10</option></select></label>
         </div>
-        <div class="legend" id="pt-legend"></div>
         <div id="pt-chart"></div>
-      </div>
+      </details>
       <div class="grid2">
-        <div class="panel-box">
-          <h2>Author pairs</h2>
-          <p class="sub">Two people who co-authored the most papers in this volume.</p>
+        <section class="panel-box">
+          <h2>Frequent co-author pairs</h2>
+          <p class="sub">Two people with the most joint papers in this edition.</p>
           <div id="apairs"></div>
-        </div>
-        <div class="panel-box">
-          <h2>Author trios</h2>
-          <p class="sub">Three people who co-authored the most papers in this volume.</p>
+        </section>
+        <section class="panel-box">
+          <h2>Frequent co-author trios</h2>
+          <p class="sub">Three people with the most joint papers in this edition.</p>
           <div id="atrios"></div>
-        </div>
+        </section>
       </div>
     </section>
 
-    <section id="view-awards" hidden>
+    <section id="view-awards" role="tabpanel" aria-labelledby="tab-awards" hidden>
       <div class="note" id="aw-note"></div>
       <div class="grid2">
-        <div class="panel-box">
+        <section class="panel-box">
           <h2>Awards by category</h2>
-          <p class="sub">Anthology award names grouped by kind; value = awards (a paper can hold several).</p>
+          <p class="sub">A paper can hold several awards.</p>
           <div id="aw-cats"></div>
-        </div>
-        <div class="panel-box" id="aw-inst-box">
+        </section>
+        <section class="panel-box" id="aw-inst-box">
           <h2>Awards by institution</h2>
-          <p class="sub">Institutions on awarded papers; value = awarded · award rate of its papers.
-            Small counts: read rates with care.</p>
+          <p class="sub">Awarded papers, and the share of the institution's papers that were awarded.
+            With few papers, read the share with care.</p>
           <div id="aw-inst"></div>
-        </div>
-        <div class="panel-box" id="aw-pairs-box">
+        </section>
+        <section class="panel-box" id="aw-pairs-box">
           <h2>Awarded collaborations</h2>
-          <p class="sub">Institution pairs on award-winning papers; value = awarded / joint papers.</p>
+          <p class="sub">Institution pairs on awarded papers: awarded / joint papers.</p>
           <div id="aw-pairs"></div>
-        </div>
+        </section>
       </div>
       <div class="grid2">
-        <div class="panel-box">
+        <section class="panel-box">
           <h2>Award rate by paper type</h2>
-          <p class="sub">Share of papers of each type with an award; value = awarded / papers · rate.</p>
+          <p class="sub">Share of papers of each type with an award (types with 10+ papers).</p>
           <div id="aw-rate-type"></div>
-        </div>
-        <div class="panel-box">
+        </section>
+        <section class="panel-box">
           <h2>Award rate by topic</h2>
-          <p class="sub">Share of papers matching each topic lexicon with an award.</p>
+          <p class="sub">Share of papers on each topic with an award (topics with 10+ papers).</p>
           <div id="aw-rate-topic"></div>
-        </div>
-        <div class="panel-box" id="aw-rate-country-box">
+        </section>
+        <section class="panel-box" id="aw-rate-country-box">
           <h2>Award rate by country</h2>
-          <p class="sub">Papers with an author from the country (ROR-matched affiliations) with an award.</p>
+          <p class="sub">Papers with an author from the country that won an award (countries with 10+ papers).</p>
           <div id="aw-rate-country"></div>
-        </div>
+        </section>
       </div>
       <h2>Awarded papers</h2>
       <div class="controls">
+        <label class="sr-only" for="aw-q">Filter awarded papers</label>
         <input type="search" id="aw-q" placeholder="Filter by title, author or institution…">
         <label>Category <select id="aw-cat"></select></label>
-        <span class="count" id="aw-count"></span>
+        <span class="count" id="aw-count" aria-live="polite"></span>
       </div>
       <div class="table-wrap"><table>
+        <caption class="sr-only">Awarded papers; activate a column header to sort.</caption>
         <thead><tr>
-          <th data-ak="title">Paper</th>
-          <th data-ak="award">Award</th>
-          <th data-ak="cat">Category</th>
-          <th data-ak="track">Type</th>
-          <th data-ak="authorNames">Authors</th>
-          <th data-ak="instNames">Institutions</th>
+          <th data-ak="title" scope="col">Paper</th>
+          <th data-ak="award" scope="col">Award</th>
+          <th data-ak="cat" scope="col">Category</th>
+          <th data-ak="track" scope="col">Type</th>
+          <th data-ak="authorNames" scope="col">Authors</th>
+          <th data-ak="instNames" scope="col">Institutions</th>
         </tr></thead>
         <tbody id="aw-rows"></tbody>
       </table></div>
     </section>
 
-    <section id="view-topics" hidden>
-      <div class="note">Topic shares are keyword matches over titles and abstracts (a paper can match
-        several topics). Tick marks show the previous edition of the same conference.</div>
+    <section id="view-topics" role="tabpanel" aria-labelledby="tab-topics" hidden>
+      <div class="note">Topics come from keyword matches in titles and abstracts; a paper can match
+        several topics.</div>
       <div class="grid2">
-        <div class="panel-box">
+        <section class="panel-box">
           <h2>Research topics</h2>
           <p class="sub" id="topics-sub"></p>
           <div id="topics"></div>
-        </div>
-        <div class="panel-box">
-          <h2>Frequent title terms</h2>
-          <p class="sub">Number of paper titles containing the term (stopwords removed).</p>
+        </section>
+        <section class="panel-box">
+          <h2>Frequent words in titles</h2>
+          <p class="sub">Number of paper titles containing the word (common words removed).</p>
           <div class="terms" id="terms"></div>
-        </div>
-      </div>
-    </section>
-
-    <section id="view-trends" hidden>
-      <div class="controls" style="margin-top:1.25rem">
-        <label>Metric <select id="trend-metric"></select></label>
-        <label>Conference (heatmap &amp; institutions) <select id="trend-conf"></select></label>
-      </div>
-      <div class="panel-box">
-        <h2 id="trend-title"></h2>
-        <p class="sub" id="trend-sub"></p>
-        <div class="legend" id="trend-legend"></div>
-        <div id="trend-chart"></div>
-      </div>
-      <div class="panel-box">
-        <h2>Topic share by year</h2>
-        <p class="sub" id="topic-trends-sub"></p>
-        <div class="sparks" id="topic-trends"></div>
-      </div>
-      <div class="panel-box">
-        <h2>Institution trends</h2>
-        <p class="sub" id="it-sub"></p>
-        <div class="controls">
-          <input type="search" id="it-q" placeholder="Show institutions matching…">
-          <label>show <select id="it-n"><option>5</option><option selected>8</option><option>12</option></select></label>
-          <label><input type="checkbox" id="it-share" checked> as share of papers</label>
-        </div>
-        <div class="legend" id="it-legend"></div>
-        <div id="it-chart"></div>
+        </section>
       </div>
     </section>
 
     <section id="view-conf" hidden>
       <div class="cards" id="conf-cards"></div>
-      <div class="panel-box">
+      <section class="panel-box">
         <h2>Accepted papers per year</h2>
-        <p class="sub">Main conference, Findings and workshops; hover points for values.</p>
-        <div class="legend" id="conf-legend"></div>
+        <p class="takeaway" id="conf-papers-take"></p>
         <div id="conf-papers"></div>
-      </div>
-      <div class="panel-box">
-        <h2>Editions</h2>
-        <p class="sub">Click a year to open its full statistics.</p>
+      </section>
+      <section class="panel-box">
+        <h2>Every edition</h2>
+        <p class="sub">Open a year for its authors, institutions and awards. Industry, institution and
+          country figures need affiliations, which the Anthology records only for recent editions.</p>
         <div class="table-wrap"><table id="conf-table"></table></div>
+      </section>
+      <section class="panel-box">
+        <h2 id="conf-metric-h"></h2>
+        <p class="takeaway" id="conf-metric-take"></p>
+        <div class="controls"><label>Measure <select id="conf-metric"></select></label></div>
+        <p class="sub" id="conf-metric-sub"></p>
+        <div id="conf-metric-chart"></div>
+      </section>
+      <div class="grid2">
+        <section class="panel-box">
+          <h2>Where papers come from</h2>
+          <p class="takeaway" id="conf-geo-take"></p>
+          <div id="conf-geo"></div>
+          <p class="sub" id="conf-geo-sub"></p>
+        </section>
+        <section class="panel-box">
+          <h2>Industry and academia</h2>
+          <p class="takeaway" id="conf-sector-take"></p>
+          <div id="conf-sector"></div>
+          <p class="sub" id="conf-sector-sub"></p>
+        </section>
       </div>
-      <div class="panel-box">
-        <h2>Accepted paper types over the years</h2>
-        <p class="sub">Main-conference papers by the type (Anthology volume) they were accepted as. Cells
-          show papers; shading shows the type's share of that year's papers (hover for it).</p>
+      <section class="panel-box">
+        <h2>Institutions over the years</h2>
+        <p class="sub" id="it-sub"></p>
+        <div class="controls">
+          <label class="sr-only" for="it-q">Show institutions matching</label>
+          <input type="search" id="it-q" placeholder="Show institutions matching…">
+          <label>Show <select id="it-n"><option>4</option><option selected>6</option><option>10</option></select></label>
+          <label><input type="checkbox" id="it-share" checked> as share of papers</label>
+        </div>
+        <div id="it-chart"></div>
+      </section>
+      <section class="panel-box">
+        <h2>Topics over the years</h2>
+        <p class="sub" id="conf-topic-trends-sub"></p>
+        <div class="sparks" id="conf-topic-trends"></div>
+      </section>
+      <section class="panel-box">
+        <h2>Paper types over the years</h2>
+        <p class="sub">Main-conference papers by the type they were accepted as. Darker cells mean a
+          larger share of that year's papers.</p>
         <div style="overflow-x:auto"><table class="heat" id="conf-tracks-heat"></table></div>
-      </div>
-      <div class="panel-box">
+      </section>
+      <section class="panel-box">
         <h2>Awards by year</h2>
         <p class="sub" id="conf-awards-sub"></p>
         <div style="overflow-x:auto"><table class="heat" id="conf-awards-heat"></table></div>
-      </div>
-      <div class="panel-box">
-        <h2 id="conf-metric-h"></h2>
-        <p class="sub">Main conference over the years, with Findings and workshops where available.</p>
-        <div class="controls"><label>Metric <select id="conf-metric"></select></label></div>
-        <div class="legend" id="conf-metric-legend"></div>
-        <div id="conf-metric-chart"></div>
-      </div>
-      <div class="panel-box">
-        <h2>Topic share by year</h2>
-        <p class="sub" id="conf-topic-trends-sub"></p>
-        <div class="sparks" id="conf-topic-trends"></div>
-      </div>
+      </section>
     </section>
+    </div>
   </main>
 </div>
 
-<div id="tip"></div>
+<div id="tip" aria-hidden="true"></div>
 <div class="backdrop" id="backdrop"></div>
-<aside class="panel" id="panel" role="dialog" aria-label="Author detail">
+<aside class="panel" id="panel" role="dialog" aria-modal="true" aria-labelledby="p-name" inert>
   <div class="panel-h">
     <div style="flex:1">
-      <h3 id="p-name"></h3>
+      <h2 id="p-name"></h2>
       <p class="muted" id="p-stats"></p>
       <p class="muted" id="p-affs"></p>
       <p class="muted" id="p-id"></p>
@@ -546,31 +732,39 @@
     <button class="x" id="p-close" aria-label="Close">✕</button>
   </div>
   <div class="panel-b" id="p-author">
-    <h4>Across tracked venues</h4>
+    <h3>Across the tracked conferences</h3>
     <div id="p-history"></div>
-    <h4>Publications in this volume</h4>
-    <div id="p-pubs"></div>
-    <h4>Top collaborators</h4>
-    <div id="p-collab"></div>
+    <div id="p-vol">
+      <h3>Papers in this edition</h3>
+      <div id="p-pubs"></div>
+      <h3>Frequent co-authors here</h3>
+      <div id="p-collab"></div>
+    </div>
   </div>
   <div class="panel-b" id="p-inst" hidden>
-    <h4>Partner institutions</h4>
-    <p class="muted">Papers shared with each institution; tick = of those, papers this institution first-authored.</p>
-    <div id="pi-partners"></div>
-    <h4>Who leads when it is not first author</h4>
-    <p class="muted" id="pi-ledby-sub"></p>
-    <div id="pi-ledby"></div>
-    <h4>Last-author institution</h4>
-    <p class="muted" id="pi-last-sub"></p>
-    <div id="pi-last"></div>
-    <h4>Paper type mix</h4>
-    <p class="muted">Share of its papers per track; tick = share across the whole volume.</p>
-    <div id="pi-tracks"></div>
-    <h4>Topic profile</h4>
-    <p class="muted">Share of its papers matching each topic; tick = share across the whole volume.</p>
-    <div id="pi-topics"></div>
-    <h4>Papers in this volume</h4>
-    <div id="pi-pubs"></div>
+    <div id="pi-vol">
+      <h3>Partner institutions</h3>
+      <p class="muted">Joint papers with each institution.</p>
+      <div id="pi-partners"></div>
+      <h3>Who leads when it is not first author</h3>
+      <p class="muted" id="pi-ledby-sub"></p>
+      <div id="pi-ledby"></div>
+      <h3>Last-author institution</h3>
+      <p class="muted" id="pi-last-sub"></p>
+      <div id="pi-last"></div>
+      <h3>Paper types</h3>
+      <p class="muted">Share of its papers per type, compared with the whole edition.</p>
+      <div id="pi-tracks"></div>
+      <h3>Topics</h3>
+      <p class="muted">Share of its papers per topic, compared with the whole edition.</p>
+      <div id="pi-topics"></div>
+    </div>
+    <h3>Across the tracked conferences</h3>
+    <div id="pi-history"></div>
+    <div id="pi-vol-pubs">
+      <h3>Papers in this edition</h3>
+      <div id="pi-pubs"></div>
+    </div>
   </div>
 </aside>
 
@@ -579,11 +773,12 @@ let INDEX = [], DATA = null, currentId = null, activeTab = 'overview';
 let authorsView = [], sortKey = null, sortDir = 1, lastFocus = null;
 let instView = [], isortKey = null, isortDir = 1;
 let awardView = [], asortKey = null, asortDir = 1;
-const VIEWS = ['overview', 'authors', 'inst', 'collab', 'awards', 'topics', 'trends'];
+const VIEWS = ['overview', 'authors', 'inst', 'collab', 'awards', 'topics'];
 let PAIRS = [], INST_MULTI = 0, INST_WITH = 0;  // institution pairs of the current dataset
 let INST_STATS = null;  // instCollab() result for the current dataset (coverage counts)
 let AUTHORS = new Map();  // person key (Anthology ID or name slug) -> author record
-let INST_TRENDS = null;   // data/inst_trends.json, loaded on first Trends view
+let INST_TRENDS = null;   // Promise of data/inst_trends.json, loaded on first use
+let INST_HIST = null;     // Promise of data/institutions.json, loaded on first use
 const PEOPLE_SHARDS = new Map();  // shard letter -> Promise<{key: person history}>
 
 /* Disambiguating line for a person whose name is shared with other records. */
@@ -600,15 +795,31 @@ const $ = id => document.getElementById(id);
 const SVGNS = 'http://www.w3.org/2000/svg';
 const fmt = n => n.toLocaleString('en-US');
 const pct = (x, d = 1) => x == null ? '—' : `${(x * 100).toFixed(d)}%`;
+const signedPct = (x, d = 0) => x == null ? '—' : `${x >= 0 ? '+' : '−'}${Math.abs(x * 100).toFixed(d)}%`;
+// Change of a share, in percentage points.
+const ppChange = d => `${d >= 0 ? '+' : '−'}${Math.abs(d * 100).toFixed(0)} pts`;
+const plural = (n, word) => `${fmt(n)} ${word}${n === 1 ? '' : 's'}`;
 const CONF_COLORS = ['--c1', '--c2', '--c3', '--c4', '--c5', '--c6'];
-const confColor = conf => {
-  const confs = [...new Set(INDEX.map(e => e.conference))];
-  return `var(${CONF_COLORS[confs.indexOf(conf) % CONF_COLORS.length]})`;
-};
+// Series past six reuse the colours with a dash pattern; lines also carry direct labels.
+const seriesColor = i => `var(${CONF_COLORS[i % CONF_COLORS.length]})`;
+const seriesDash = i => ['', '7 4', '2 4'][Math.floor(i / CONF_COLORS.length) % 3];
+const conferences = () => [...new Set(INDEX.map(e => e.conference))];
+const confColor = conf => seriesColor(conferences().indexOf(conf));
 const SCOPE_LABELS = { main: 'Main conference', findings: 'Findings', workshops: 'Workshops',
   all: 'Whole event' };
 const byScope = scope => INDEX.filter(e => (e.scope || 'main') === scope);
 const scopeOf = () => (DATA && DATA.scope) || 'main';
+// Editions of one conference in one scope, oldest first; and the one before an entry.
+const editions = (conf, scope = 'main') => byScope(scope).filter(e => e.conference === conf)
+  .sort((a, b) => a.year - b.year);
+const prevOf = e => editions(e.conference, e.scope || 'main').filter(o => o.year < e.year).pop() || null;
+// Shares built from affiliations or countries are shown only above MIN_COVERAGE.
+const affOk = e => (e?.affiliation_coverage ?? 0) >= MIN_COVERAGE;
+const ccOk = e => (e?.country_coverage ?? 0) >= MIN_COVERAGE;
+const SECTOR_LABELS = { company: 'Industry', education: 'University', other: 'Other' };
+const SECTOR_NOTE = 'Sectors come from the Research Organization Registry (ROR) type of each ' +
+  'matched affiliation: companies count as industry, universities as academia; research labs, ' +
+  'government and non-profits as other.';
 const TRACK_LABELS = { long: 'Long', main: 'Main', short: 'Short', findings: 'Findings',
   demo: 'Demos', demos: 'Demos', srw: 'Student RW', industry: 'Industry',
   tutorials: 'Tutorials', tutorial: 'Tutorials', 1: 'Single track',
@@ -621,7 +832,7 @@ const awardBadge = aw => el('span', { class: 'badge award', text: `🏆 ${aw.nam
   title: AWARD_LABELS[aw.cat] || aw.cat });
 
 function el(tag, attrs = {}, ...kids) {
-  const ns = ['svg', 'g', 'rect', 'line', 'path', 'text', 'circle', 'title'].includes(tag);
+  const ns = ['svg', 'g', 'rect', 'line', 'path', 'text', 'tspan', 'circle', 'title'].includes(tag);
   const e = ns ? document.createElementNS(SVGNS, tag) : document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (k === 'class') e.setAttribute('class', v);
@@ -650,30 +861,63 @@ function attachTip(node, text) {
   node.addEventListener('mouseleave', () => { tip.style.opacity = 0; });
 }
 
-function niceTicks(max, n = 4) {
-  if (max <= 0) return [0];
-  const raw = max / n, mag = 10 ** Math.floor(Math.log10(raw));
+/* Round axis ticks covering [min, max] (min <= 0 <= max for bars). */
+function niceScale(min, max, n = 4) {
+  if (max <= min) max = min + 1;
+  const raw = (max - min) / n, mag = 10 ** Math.floor(Math.log10(raw));
   const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw);
-  const out = [];
-  for (let v = 0; v <= max + 1e-9; v += step) out.push(+v.toFixed(10));
-  if (out[out.length - 1] < max) out.push(out[out.length - 1] + step);
+  const out = [+(Math.floor(min / step + 1e-9) * step).toFixed(10)];
+  while (out[out.length - 1] < max - 1e-9) out.push(+(out[out.length - 1] + step).toFixed(10));
   return out;
 }
 
-/* Vertical bar chart with axes. opts: {log, marker, tipFmt} */
+/* "Show as table" disclosure right after a chart: the keyboard / screen-reader path to every
+   value. headers = column names, rows = arrays of cell text; headers null removes it. */
+function dataTable(host, headers, rows) {
+  const old = host.nextElementSibling?.matches('details.as-table') ? host.nextElementSibling : null;
+  const open = old?.open;
+  old?.remove();
+  if (!headers) return;
+  const d = el('details', { class: 'as-table' }, el('summary', { text: 'Show as table' }),
+    el('div', { class: 'scroll' }, el('table', {},
+      el('thead', {}, el('tr', {}, ...headers.map((h, i) =>
+        el('th', { class: i ? 'num' : '', scope: 'col', text: h })))),
+      el('tbody', {}, ...rows.map(r => el('tr', {}, ...r.map((c, i) =>
+        el('td', { class: i ? 'num' : '', text: String(c) }))))))));
+  d.open = !!open;
+  host.after(d);
+}
+
+/* Charts draw at their container's width; redraw when it changes (window resize, a folded
+   section opening, a tab becoming visible). */
+const chartRO = new ResizeObserver(entries => {
+  for (const { target: h, contentRect } of entries) {
+    const w = Math.round(contentRect.width);
+    if (w && Math.abs(w - (h._w || 0)) > 24) h._redraw?.();
+  }
+});
+function trackWidth(host, redraw) {
+  host._redraw = redraw;
+  host._w = Math.round(host.clientWidth);
+  chartRO.observe(host);
+}
+
+/* Vertical bar chart with axes. opts: {log, marker, tipFmt, label, cols:[x name, y name], table} */
 function columnChart(host, entries, opts = {}) {
+  trackWidth(host, () => columnChart(host, entries, opts));
   host.textContent = '';
-  const W = 560, H = 210, L = 40, R = 8, T = 10, B = 26;
+  const W = Math.max(300, Math.round(host.clientWidth) || 560), H = 220, L = 44, R = 8, T = 14, B = 26;
   const iw = W - L - R, ih = H - T - B;
   const maxV = Math.max(...entries.map(([, v]) => v), 1);
-  const svg = el('svg', { class: 'chart', viewBox: `0 0 ${W} ${H}`, role: 'img' });
+  const svg = el('svg', { class: 'chart', viewBox: `0 0 ${W} ${H}`, role: 'img',
+    'aria-label': `${opts.label || 'Bar chart'}. The values are in the table below.` });
   let y, ticks;
   if (opts.log) {
     const top = 10 ** Math.ceil(Math.log10(maxV));
     ticks = []; for (let t = 1; t <= top; t *= 10) ticks.push(t);
     y = v => T + ih - (v <= 0 ? 0 : (Math.log10(v) + 0.3) / (Math.log10(top) + 0.3) * ih);
   } else {
-    ticks = niceTicks(maxV);
+    ticks = niceScale(0, maxV);
     const top = ticks[ticks.length - 1];
     y = v => T + ih - v / top * ih;
   }
@@ -682,7 +926,9 @@ function columnChart(host, entries, opts = {}) {
       el('text', { x: L - 6, y: y(t) + 4, 'text-anchor': 'end', text: fmt(t) }));
   }
   const bw = iw / entries.length, gap = Math.min(4, bw * 0.2);
-  const labelEvery = Math.ceil(entries.length / 24);
+  // Leave room for the widest label (about 7.5 px per character plus a gap).
+  const widest = Math.max(...entries.map(([l]) => String(l).length));
+  const labelEvery = Math.max(1, Math.ceil(entries.length / Math.max(1, Math.floor(iw / (widest * 7.5 + 8)))));
   entries.forEach(([label, v], i) => {
     const x = L + i * bw + gap / 2;
     const r = el('rect', { class: 'bar', x, y: y(v), width: Math.max(bw - gap, 1),
@@ -699,51 +945,108 @@ function columnChart(host, entries, opts = {}) {
       const x = L + (i + 0.5 + frac) * bw;
       svg.append(el('line', { x1: x, x2: x, y1: T, y2: T + ih, stroke: 'currentColor',
         'stroke-dasharray': '4 3', opacity: .6 }),
-        el('text', { x: x + 4, y: T - 2, text: `median ${opts.marker}` }));
+        el('text', { x: x + 4, y: T - 4, text: `median ${opts.marker}` }));
     }
   }
   host.append(svg);
+  if (opts.table !== false) {
+    const [cx, cy] = opts.cols || ['Value', 'Count'];
+    dataTable(host, [cx, cy], entries.map(([l, v]) => [l, fmt(v)]));
+  }
 }
 
-/* Multi-series line chart: series = [{name, color, points:[[x,y],...]}] */
-function lineChart(host, series, { yFmt = fmt, pctAxis = false } = {}) {
+/* Multi-series line chart, x = year on a true time scale. Each line ends in a direct label
+   (name and latest value), so colour is never the only key; explicit null values break the
+   line (e.g. years under the coverage floor). series = [{name, color, dash?, points:[[x, y|null]]}] */
+function lineChart(host, series, { yFmt = fmt, label = '' } = {}) {
+  trackWidth(host, () => lineChart(host, series, { yFmt, label }));
   host.textContent = '';
-  const W = 900, H = 300, L = 54, R = 16, T = 12, B = 28;
+  series = series.filter(s => s.points.some(p => p[1] != null));
+  if (!series.length) {
+    host.append(el('p', { class: 'muted', text: 'No data for this selection.' }));
+    dataTable(host, null);
+    return;
+  }
+  const labels = series.length <= 12;
+  // Drawn at the container's own width, so 1 unit = 1 px and text keeps its size.
+  const W = Math.max(340, Math.round(host.clientWidth) || 900), H = W < 600 ? 260 : 320;
+  const L = 52, R = labels ? Math.min(230, Math.round(W * 0.34)) : 16, T = 14, B = 30;
   const iw = W - L - R, ih = H - T - B;
-  const xs = [...new Set(series.flatMap(s => s.points.map(p => p[0])))].sort((a, b) => a - b);
-  const maxV = Math.max(...series.flatMap(s => s.points.map(p => p[1])), pctAxis ? 0.01 : 1);
-  const ticks = niceTicks(maxV);
-  const top = ticks[ticks.length - 1];
-  const x = v => L + (xs.length === 1 ? iw / 2 : (xs.indexOf(v) / (xs.length - 1)) * iw);
-  const y = v => T + ih - v / top * ih;
-  const svg = el('svg', { class: 'chart', viewBox: `0 0 ${W} ${H}`, role: 'img' });
+  const xs = [...new Set(series.flatMap(s => s.points.filter(p => p[1] != null).map(p => p[0])))]
+    .sort((a, b) => a - b);
+  const vals = series.flatMap(s => s.points.map(p => p[1]).filter(v => v != null));
+  const ticks = niceScale(Math.min(0, ...vals), Math.max(...vals));
+  const lo = ticks[0], hi = ticks[ticks.length - 1];
+  const x0 = xs[0], span = xs[xs.length - 1] - x0;
+  const x = v => L + (span ? (v - x0) / span * iw : iw / 2);
+  const y = v => T + ih - (v - lo) / (hi - lo) * ih;
+  const svg = el('svg', { class: 'chart', viewBox: `0 0 ${W} ${H}`, role: 'img',
+    'aria-label': `${label ? `${label}: ` : ''}lines for ${series.map(s => s.name).join(', ')}, ` +
+      `${x0}–${xs[xs.length - 1]}. The values are in the table below.` });
   for (const t of ticks) svg.append(
-    el('line', { class: 'grid', x1: L, x2: W - R, y1: y(t), y2: y(t) }),
+    el('line', { class: t === 0 && lo < 0 ? 'zero' : 'grid', x1: L, x2: L + iw, y1: y(t), y2: y(t) }),
     el('text', { x: L - 8, y: y(t) + 4, 'text-anchor': 'end', text: yFmt(t) }));
-  const xStep = Math.ceil(xs.length / 14);
-  xs.forEach((v, i) => {
-    if (i % xStep === 0 || i === xs.length - 1)
-      svg.append(el('text', { x: x(v), y: H - 8, 'text-anchor': 'middle', text: v }));
-  });
+  const step = [1, 2, 5, 10, 20].find(s => span / s <= 12) || 25;
+  for (let v = Math.ceil(x0 / step) * step; v <= x0 + span; v += step)
+    svg.append(el('text', { x: x(v), y: H - 8, 'text-anchor': 'middle', text: String(v) }));
+  const r = xs.length > 30 ? 2.5 : 4;
+  const ends = [];
   for (const s of series) {
-    const pts = s.points.filter(p => p[1] != null);
-    if (!pts.length) continue;
-    svg.append(el('path', { class: 'line', stroke: s.color,
-      d: pts.map((p, i) => `${i ? 'L' : 'M'}${x(p[0])},${y(p[1])}`).join('') }));
-    for (const p of pts) {
-      const c = el('circle', { class: 'pt', cx: x(p[0]), cy: y(p[1]), r: 4.5, fill: s.color,
-        stroke: 'var(--card)', 'stroke-width': 2 });
-      attachTip(c, `${s.name} ${p[0]}: ${yFmt(p[1])}`);
+    const sorted = [...s.points].sort((a, b) => a[0] - b[0]);
+    let d = '', pen = false;
+    for (const [px, py] of sorted) {
+      if (py == null) { pen = false; continue; }
+      d += `${pen ? 'L' : 'M'}${x(px).toFixed(1)},${y(py).toFixed(1)}`;
+      pen = true;
+    }
+    svg.append(el('path', { class: 'line', d, stroke: s.color,
+      ...(s.dash ? { 'stroke-dasharray': s.dash } : {}) }));
+    const live = sorted.filter(p => p[1] != null);
+    for (const p of live) {
+      const c = el('circle', { class: 'pt', cx: x(p[0]), cy: y(p[1]), r, fill: s.color,
+        stroke: 'var(--card)', 'stroke-width': 1.5 });
+      attachTip(c, `${s.name}, ${p[0]}: ${yFmt(p[1])}`);
       svg.append(c);
     }
+    const [lx, lv] = live[live.length - 1];
+    ends.push({ s, x: x(lx), y: y(lv), ly: y(lv), v: lv });
+  }
+  if (labels) {
+    // Stack the end labels top to bottom without overlap, then pull back inside the plot.
+    ends.sort((a, b) => a.y - b.y);
+    for (let i = 1; i < ends.length; i++) ends[i].ly = Math.max(ends[i].y, ends[i - 1].ly + 16);
+    const over = ends[ends.length - 1].ly - (T + ih);
+    if (over > 0) for (const e of ends) e.ly = Math.max(T, e.ly - over);
+    const lx = L + iw + 12;
+    for (const e of ends) {
+      svg.append(el('line', { x1: e.x + 5, x2: lx - 3, y1: e.y, y2: e.ly, stroke: e.s.color,
+        'stroke-width': 1.2, opacity: .8 }));
+      // Room left for the name after the value, at roughly 7 px per character.
+      const max = Math.max(6, Math.floor((R - 18 - yFmt(e.v).length * 7.5) / 7));
+      const name = e.s.name.length > max ? `${e.s.name.slice(0, max - 1)}…` : e.s.name;
+      svg.append(el('text', { class: 'lbl', x: lx, y: e.ly + 4 }, name,
+        el('tspan', { dx: 6, style: { fill: 'var(--muted)' }, text: yFmt(e.v) })));
+    }
   }
   host.append(svg);
+  const cell = (s, xv) => {
+    const p = s.points.find(q => q[0] === xv);
+    return p && p[1] != null ? yFmt(p[1]) : '—';
+  };
+  dataTable(host, ['Year', ...series.map(s => s.name)],
+    [...xs].reverse().map(xv => [xv, ...series.map(s => cell(s, xv))]));
 }
 
-/* HTML horizontal bars: rows = [{label, value, ghost?, text}] */
-function hbars(host, rows, max) {
+/* HTML horizontal bars: rows = [{label, value, ghost?, text, tip?}]. Values are printed, so no
+   table fallback is needed. key = {fill, tick} adds a legend naming the bar and the tick mark. */
+function hbars(host, rows, max, key) {
   host.textContent = '';
   host.className = 'hbars';
+  const prev = host.previousElementSibling;
+  if (prev?.matches('.legend.key')) prev.remove();
+  if (key && rows.some(r => r.ghost != null)) host.before(el('div', { class: 'legend key' },
+    el('span', { style: { '--sw': 'var(--accent)' }, text: key.fill }),
+    el('span', { class: 'tick', text: key.tick })));
   max = max || Math.max(...rows.map(r => Math.max(r.value, r.ghost || 0)), 1e-9);
   for (const r of rows) {
     const track = el('div', { class: 'track' },
@@ -757,10 +1060,7 @@ function hbars(host, rows, max) {
 }
 
 /* Same-conference previous edition (for deltas) */
-function prevEdition(d) {
-  return byScope(d.scope || 'main').filter(e => e.conference === d.conference && e.year < d.year)
-    .sort((a, b) => b.year - a.year)[0] || null;
-}
+const prevEdition = d => prevOf(d);
 
 async function loadJSON(url) {
   const r = await fetch(url);
@@ -769,9 +1069,8 @@ async function loadJSON(url) {
 }
 
 function showFatal(msg) {
-  $('title').textContent = 'No data';
   const c1 = el('code', { text: 'data/index.json' }), c2 = el('code', { text: 'python stats.py' });
-  document.querySelector('main').append(el('p', { class: 'error' }, msg[0], c1, msg[1], c2, msg[2]));
+  $('view-home').append(el('p', { class: 'error' }, msg[0], c1, msg[1], c2, msg[2]));
 }
 
 async function init() {
@@ -785,16 +1084,124 @@ async function init() {
     showFatal(['No volumes in ', ' — run ', ' to build at least one volume.']);
     return;
   }
-  buildNav();
-  buildTrendControls();
-  const h0 = decodeURIComponent(location.hash.slice(1));
-  if (h0.startsWith('conf:') && INDEX.some(e => e.conference === h0.slice(5))) {
-    await selectVolume(INDEX[0].id, false);
-    selectConference(h0.slice(5));
-    return;
+  buildMetricSelects();
+  if (!route()) renderHome();
+}
+
+/* Measures shown over time. get(e) overrides e[key]; gate(e) hides an edition's value when
+   its affiliation or country data is too sparse. */
+const share0 = v => pct(v, 0), share1 = v => pct(v, 1);
+const METRICS = [
+  { key: 'papers', label: 'Accepted papers', f: fmt },
+  { key: 'growth', label: 'Change in papers vs the previous edition', f: v => signedPct(v), pct: true,
+    get: e => { const p = prevOf(e); return p?.papers ? e.papers / p.papers - 1 : null; } },
+  { key: 'unique_authors', label: 'Authors', f: fmt },
+  { key: 'avg_authors_per_paper', label: 'Authors per paper (average)', f: v => v.toFixed(1) },
+  { key: 'single_author_share', label: 'Single-author papers', f: share1, pct: true },
+  { key: 'newcomer_share', label: 'Authors new to the tracked conferences', f: share0, pct: true,
+    note: 'Authors with no paper in any tracked conference of an earlier year (same paper group: main, Findings or workshops).' },
+  { key: 'newcomer_first_author_share', label: 'Papers with a newcomer as first author', f: share0, pct: true,
+    note: 'Papers whose first author has no paper in any tracked conference of an earlier year.' },
+  { key: 'returning_share', label: 'Authors of the previous edition who publish again', f: share0, pct: true,
+    note: 'Share of the previous edition\'s authors with a paper in this edition.' },
+  { key: 'findings_share', label: 'Findings share of accepted papers', f: share0, pct: true,
+    get: e => {
+      const m = INDEX.find(x => x.event === e.event && x.scope === 'main');
+      const f = INDEX.find(x => x.event === e.event && x.scope === 'findings');
+      return m && f ? f.papers / (m.papers + f.papers) : null;
+    }, note: 'Findings papers divided by main-conference plus Findings papers of the same event.' },
+  { key: 'industry_share', label: 'Papers with an industry author', f: share0, pct: true, gate: affOk, note: SECTOR_NOTE },
+  { key: 'industry_only_share', label: 'Industry-only papers', f: share0, pct: true, gate: affOk, note: SECTOR_NOTE },
+  { key: 'academia_only_share', label: 'University-only papers', f: share0, pct: true, gate: affOk, note: SECTOR_NOTE },
+  { key: 'international_share', label: 'Papers with authors from 2+ countries', f: share0, pct: true, gate: ccOk,
+    note: 'Among papers where at least one author\'s country is known.' },
+  { key: 'n_countries', label: 'Countries with at least one paper', f: fmt, gate: ccOk },
+  { key: 'n_institutions', label: 'Institutions with at least one paper', f: fmt, gate: affOk,
+    note: 'Affiliations matched to the Research Organization Registry count once; unmatched ones count as written.' },
+  { key: 'top10_inst_share', label: 'Papers involving the 10 largest institutions', f: share0, pct: true, gate: affOk,
+    note: 'Share of papers with a known affiliation that have an author from one of the edition\'s 10 institutions with most papers.' },
+  { key: 'largest_component_share', label: 'Authors in the largest co-author network', f: share0, pct: true,
+    note: 'Share of authors connected to each other through chains of co-authorship.' },
+  { key: 'top1pct_author_slot_share', label: 'Author slots held by the most prolific 1%', f: share1, pct: true },
+  { key: 'affiliation_coverage', label: 'Author slots with a known affiliation', f: share0, pct: true },
+];
+const COVERAGE_NOTE = 'Editions where under 30% of author slots have a known affiliation are left out.';
+// Topic and country measures are built from their key: "topic:<name>", "country:<code>".
+function metricFor(key) {
+  if (key.startsWith('topic:')) {
+    const t = key.slice(6);
+    return { key, label: `Papers on ${t}`, f: share0, pct: true, get: e => e.topics?.[t] ?? null,
+      note: 'Keyword matches in titles and abstracts; older editions rarely have abstracts in the Anthology, so they read low.' };
   }
-  const id = INDEX.some(e => e.id === h0) ? h0 : INDEX[0].id;
-  await selectVolume(id, false);
+  if (key.startsWith('country:')) {
+    const cc = key.slice(8);
+    return { key, label: `Papers with an author from ${countryName(cc)}`, f: share0, pct: true, gate: ccOk,
+      get: e => e.countries?.[cc] ?? 0, note: 'Among papers where at least one author\'s country is known.' };
+  }
+  return METRICS.find(m => m.key === key) || METRICS[0];
+}
+const metricValue = (m, e) => !e || (m.gate && !m.gate(e)) ? null : m.get ? m.get(e) : e[m.key] ?? null;
+
+function buildMetricSelects() {
+  const fill = (sel, extras) => {
+    sel.replaceChildren(...METRICS.map(m => el('option', { value: m.key, text: m.label })));
+    if (!extras) return;
+    const topics = Object.keys(INDEX[0].topics || {});
+    if (topics.length) sel.append(el('optgroup', { label: 'Topics' },
+      ...topics.map(t => el('option', { value: `topic:${t}`, text: `Papers on ${t}` }))));
+    // The 12 countries with the largest summed share across datasets.
+    const tot = new Map();
+    for (const e of INDEX) for (const [cc, v] of Object.entries(e.countries || {})) tot.set(cc, (tot.get(cc) || 0) + v);
+    sel.append(el('optgroup', { label: 'Countries' }, ...[...tot].sort((a, b) => b[1] - a[1]).slice(0, 12)
+      .map(([cc]) => el('option', { value: `country:${cc}`, text: `Papers with an author from ${countryName(cc)}` }))));
+  };
+  fill($('cmp-metric'), true);
+  fill($('conf-metric'), true);
+  $('conf-metric').value = 'unique_authors';
+  $('cmp-scope').replaceChildren(...Object.entries(SCOPE_LABELS).map(([s, l]) => el('option', { value: s, text: l })));
+  const maxY = Math.max(...INDEX.map(e => e.year)), minY = Math.min(...INDEX.map(e => e.year));
+  const spans = [[`Last 10 years (${maxY - 9}–${maxY})`, maxY - 9], [`Last 25 years (${maxY - 24}–${maxY})`, maxY - 24],
+    [`All years (${minY}–${maxY})`, minY]].filter(([, y], i) => i === 0 || y > minY || i === 2);
+  $('cmp-from').replaceChildren(...spans.map(([l, y]) => el('option', { value: y, text: l })));
+  for (const id of ['geo-conf', 'sector-conf']) $(id).replaceChildren(...conferences()
+    .map(c => el('option', { value: c, text: c })));
+  // Default to the conference with most papers in its latest edition.
+  const big = conferences().map(c => editions(c).pop()).filter(Boolean).sort((a, b) => b.papers - a.papers)[0];
+  if (big) $('geo-conf').value = $('sector-conf').value = big.conference;
+}
+
+/* Page modes: home, one conference (all editions), one edition (dataset). */
+let mode = 'home';
+function showPage(which) {
+  mode = which;
+  $('view-home').hidden = which !== 'home';
+  $('page').hidden = which === 'home';
+  $('tabs').hidden = which !== 'vol';
+  $('scopes').hidden = which !== 'vol';
+  $('view-conf').hidden = which !== 'conf';
+  for (const v of VIEWS) $(`view-${v}`).hidden = which !== 'vol' || v !== activeTab;
+  $('nav-home').toggleAttribute('aria-current', which === 'home');
+  if (which === 'home') $('nav-home').setAttribute('aria-current', 'page');
+  document.querySelectorAll('main .error').forEach(e => e.remove());
+  closePanel();
+  closeSidebar();
+}
+function setCrumbs(items) {
+  const c = $('crumbs');
+  c.textContent = '';
+  items.forEach(([text, href], i) => {
+    if (i) c.append(el('span', { 'aria-hidden': 'true', text: '›' }));
+    c.append(href ? el('a', { href, text }) : el('span', { 'aria-current': 'page', text }));
+  });
+}
+const setDocTitle = t => { document.title = `${t ? `${t} · ` : ''}*CL conference statistics`; };
+// Moves focus to the new page heading after in-app navigation (not on first load).
+let navigated = false;
+function focusHeading(h) {
+  if (!navigated) return;
+  h.tabIndex = -1;
+  h.focus({ preventScroll: true });
+  scrollTo({ top: 0 });
 }
 
 const NAV_LIMIT = 5, NAV_EXPANDED = new Set();
@@ -803,38 +1210,39 @@ function buildNav() {
   const nav = $('nav');
   nav.textContent = '';
   const groups = new Map();
-  for (const e of byScope(scopeOf())) {
+  for (const e of byScope(mode === 'vol' ? scopeOf() : 'main')) {
     if (!groups.has(e.conference)) groups.set(e.conference, []);
     groups.get(e.conference).push(e);
   }
   for (const [conf, vols] of groups) {
-    const confBtn = el('button', { class: 'nav-conf', 'data-conf': conf, text: conf,
-      title: `${conf} overview across all years` });
-    confBtn.classList.toggle('active', confMode === conf);
-    confBtn.addEventListener('click', () => { location.hash = `conf:${conf}`; });
-    const g = el('div', { class: 'nav-group' }, confBtn);
     const sorted = [...vols].sort((a, b) => b.year - a.year);
+    const confLink = el('a', { class: 'nav-conf', href: `#conf:${encodeURIComponent(conf)}` },
+      el('span', { text: conf }),
+      el('small', { text: `${sorted[sorted.length - 1].year}–${sorted[0].year}` }));
+    if (mode === 'conf' && confMode === conf) confLink.setAttribute('aria-current', 'page');
+    const g = el('div', { class: 'nav-group' }, confLink);
     // A selected edition outside the latest NAV_LIMIT keeps its group open.
-    if (!confMode && navAutoId !== currentId
+    if (mode === 'vol' && navAutoId !== currentId
         && sorted.findIndex(e => e.id === currentId) >= NAV_LIMIT) {
       NAV_EXPANDED.add(conf);
       navAutoId = currentId;
     }
     const open = NAV_EXPANDED.has(conf);
     for (const e of open ? sorted : sorted.slice(0, NAV_LIMIT)) {
-      const b = el('button', { class: 'nav-vol', 'data-id': e.id },
+      const a = el('a', { class: 'nav-vol', href: `#${e.id}`,
+        'aria-label': `${conf} ${e.year}, ${fmt(e.papers)} papers` },
         el('span', { text: e.year }), el('span', { class: 'n', text: fmt(e.papers) }));
-      b.classList.toggle('active', !confMode && e.id === currentId);
-      b.addEventListener('click', () => { location.hash = e.id; });
-      b.addEventListener('pointerenter', () => getDataset(e.id), { once: true });
-      g.append(b);
+      if (mode === 'vol' && e.id === currentId) a.setAttribute('aria-current', 'page');
+      a.addEventListener('pointerenter', () => getDataset(e.id), { once: true });
+      g.append(a);
     }
     if (sorted.length > NAV_LIMIT) {
       const more = el('button', { class: 'nav-more', 'aria-expanded': String(open),
-        text: open ? 'Show fewer' : `Show ${sorted.length - NAV_LIMIT} more` });
+        text: open ? 'Show fewer' : `Show ${sorted.length - NAV_LIMIT} older` });
       more.addEventListener('click', () => {
         if (open) NAV_EXPANDED.delete(conf); else NAV_EXPANDED.add(conf);
         buildNav();
+        nav.querySelector(`.nav-group:nth-child(${[...groups.keys()].indexOf(conf) + 1}) .nav-more`)?.focus();
       });
       g.append(more);
     }
@@ -842,20 +1250,243 @@ function buildNav() {
   }
 }
 
+/* Weighted mean of get(e) over entries with a value (weights default to papers). */
+function wavg(ents, get, w = e => e.papers) {
+  let s = 0, t = 0;
+  for (const e of ents) {
+    const v = get(e);
+    if (v == null) continue;
+    s += v * w(e); t += w(e);
+  }
+  return t ? s / t : null;
+}
+const listJoin = xs => xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
+const arrow = d => d > 0 ? '▲' : d < 0 ? '▼' : '•';
+
+/* Sentence describing how measure m moved over the entries (oldest first) of one series. */
+function changeSentence(m, ents, who) {
+  const p = ents.map(e => [e.year, metricValue(m, e)]).filter(q => q[1] != null);
+  if (!p.length) return `No ${who} edition has data for this measure yet.`;
+  const [y1, v1] = p[p.length - 1];
+  if (p.length === 1) return `${who} ${y1}: ${m.f(v1)}.`;
+  const [y0, v0] = p[0];
+  const peak = p.reduce((b, q) => q[1] > b[1] ? q : b);
+  const change = m.pct ? ` (${ppChange(v1 - v0)})` : v0 > 0
+    ? ` (${v1 / v0 >= 3 ? `${(v1 / v0).toFixed(1)}× as many` : signedPct(v1 / v0 - 1)})` : '';
+  return `${who}: ${m.f(v0)} in ${y0}, ${m.f(v1)} in ${y1}${m.key === 'growth' ? '' : change}` +
+    (peak[0] !== y1 && peak[1] !== v1 ? `; highest was ${m.f(peak[1])} in ${peak[0]}.` : '.');
+}
+
+/* Small inline trend line for tables; points = [[year, value]]. */
+function sparkline(points, label) {
+  const W = 160, H = 34, P = 3;
+  const xs = points.map(q => q[0]), vs = points.map(q => q[1]);
+  const x0 = Math.min(...xs), span = Math.max(...xs) - x0 || 1, top = Math.max(...vs, 1e-9);
+  const X = v => P + (v - x0) / span * (W - 2 * P), Y = v => H - P - v / top * (H - 2 * P);
+  const line = points.map(([a, b], i) => `${i ? 'L' : 'M'}${X(a).toFixed(1)},${Y(b).toFixed(1)}`).join('');
+  const [lx, lv] = points[points.length - 1];
+  return el('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', role: 'img', 'aria-label': label },
+    el('path', { class: 'spark-area', d: `${line}L${X(lx)},${H}L${X(x0)},${H}Z` }),
+    el('path', { class: 'spark-line', d: line }),
+    el('circle', { cx: X(lx), cy: Y(lv), r: 2.5, fill: 'var(--accent)' }));
+}
+
+/* Home: every conference series, generated from the index. */
+function renderHome() {
+  showPage('home');
+  setDocTitle('');
+  buildNav();
+  const main = byScope('main'), confs = conferences();
+  const years = main.map(e => e.year), Y = Math.max(...years), Y0 = Math.min(...years);
+  const scoped = ['main', 'findings', 'workshops'].flatMap(byScope);
+  const total = scoped.reduce((t, e) => t + e.papers, 0);
+  const inY = INDEX.filter(e => e.year === Y && (e.scope === 'main' || e.scope === 'findings'));
+  $('home-lede').textContent = `${fmt(main.length)} editions of ${listJoin(confs)} from ${Y0} to ${Y}, ` +
+    `with ${fmt(total)} papers in the main conferences, Findings and co-located workshops. ` +
+    'Pick a conference to see every edition, or a year to see its authors, institutions and awards.';
+  const card = (label, value, hint) => el('div', { class: 'card' },
+    el('span', { class: 'label', text: label }), el('b', { text: value }),
+    hint ? el('span', { class: 'hint', text: hint }) : '');
+  $('home-cards').replaceChildren(
+    card('Conference series', fmt(confs.length), listJoin(confs)),
+    card('Editions', fmt(main.length), `${Y0}–${Y}`),
+    card('Papers, all years', fmt(total), 'main, Findings and workshops'),
+    card(`Papers in ${Y}`, fmt(inY.reduce((t, e) => t + e.papers, 0)),
+      `main and Findings, ${listJoin([...new Set(inY.map(e => e.conference))])}`));
+  renderGlance();
+  renderFacts();
+  renderCompare();
+  countryChart($('geo-conf').value, $('geo-chart'), $('geo-take'), $('geo-sub'));
+  sectorChart($('sector-conf').value, $('sector-chart'), $('sector-take'), $('sector-sub'));
+  focusHeading($('home-h'));
+}
+
+function renderGlance() {
+  const heads = ['Conference', 'Latest edition', 'Main papers', 'vs previous', 'Papers over time',
+    'Findings', 'Authors', 'Newcomers', 'Industry author', 'International'];
+  const tbl = $('glance');
+  tbl.replaceChildren(el('caption', { class: 'sr-only', text: 'Latest main-conference edition of each conference series' }),
+    el('thead', {}, el('tr', {}, ...heads.map((h, i) => el('th', { scope: 'col', class: i > 1 && i !== 4 ? 'num' : '', text: h })))));
+  const body = el('tbody');
+  const rows = conferences().map(c => editions(c)).filter(eds => eds.length)
+    .sort((a, b) => b[b.length - 1].papers - a[a.length - 1].papers);
+  for (const eds of rows) {
+    const L = eds[eds.length - 1], P = eds[eds.length - 2];
+    const g = P?.papers ? L.papers / P.papers - 1 : null;
+    const f = INDEX.find(x => x.event === L.event && x.scope === 'findings');
+    const recent = eds.filter(e => e.year > L.year - 25);
+    const td = (text, cls = 'num') => el('td', { class: cls, text });
+    body.append(el('tr', {},
+      el('th', { scope: 'row', style: { position: 'static', background: 'none', fontSize: '.95rem', color: 'var(--fg)' } },
+        el('a', { href: `#conf:${encodeURIComponent(L.conference)}`, text: L.conference })),
+      el('td', {}, el('a', { href: `#${L.id}`, text: String(L.year) })),
+      td(fmt(L.papers)),
+      el('td', { class: `num delta ${g == null ? 'flat' : g > 0.005 ? 'up' : g < -0.005 ? 'down' : 'flat'}`,
+        text: g == null ? '—' : `${arrow(g)} ${signedPct(g)} vs ${P.year}` }),
+      el('td', { class: 'spark' }, sparkline(recent.map(e => [e.year, e.papers]),
+        `${L.conference} main-conference papers: ${recent.map(e => `${e.year} ${fmt(e.papers)}`).join(', ')}`)),
+      td(f ? fmt(f.papers) : '—'), td(fmt(L.unique_authors)),
+      td(L.newcomer_share == null ? '—' : pct(L.newcomer_share, 0)),
+      td(affOk(L) && L.industry_share != null ? pct(L.industry_share, 0) : '—'),
+      td(ccOk(L) && L.international_share != null ? pct(L.international_share, 0) : '—')));
+  }
+  tbl.append(body);
+}
+
+/* "What has changed": all main conferences of the latest year against about ten years earlier,
+   series pooled and weighted by papers. Every sentence is skipped when its data is missing. */
+function renderFacts() {
+  const main = byScope('main');
+  const years = [...new Set(main.map(e => e.year))].sort((a, b) => a - b);
+  const Y = years[years.length - 1];
+  const Yb = years.reduce((b, y) => Math.abs(y - (Y - 10)) < Math.abs(b - (Y - 10)) ? y : b, years[0]);
+  const at = y => main.filter(e => e.year === y);
+  const facts = [];
+  const add = (d, text) => facts.push([d, text]);
+  // Size: the largest edition, and the latest growth of each series.
+  const largest = main.reduce((b, e) => e.papers > b.papers ? e : b);
+  add(0, `The largest main conference so far is ${largest.conference} ${largest.year}, with ${fmt(largest.papers)} papers.`);
+  const growth = conferences().map(c => { const eds = editions(c); return [eds[eds.length - 1], eds[eds.length - 2]]; })
+    .filter(([L, P]) => L && P?.papers).map(([L, P]) => ({ L, P, g: L.papers / P.papers - 1 }))
+    .sort((a, b) => b.g - a.g);
+  if (growth.length) add(growth[0].g, `Latest editions: ${growth.map(({ L, P, g }) =>
+    `${L.conference} ${L.year} ${signedPct(g)} vs ${P.year}`).join(', ')} (main-conference papers).`);
+  const cmp = (label, get, f, unit, ents = y => at(y)) => {
+    const v1 = wavg(ents(Y), get), v0 = Yb === Y ? null : wavg(ents(Yb), get);
+    if (v1 == null) return;
+    if (v0 == null) { add(0, `${label}: ${f(v1)} in ${Y}.`); return; }
+    add(v1 - v0, `${label}: ${f(v0)} in ${Yb}, ${f(v1)} in ${Y}${unit ? ` (${unit(v1, v0)})` : ''}.`);
+  };
+  cmp('Authors per paper, on average', e => e.avg_authors_per_paper, v => v.toFixed(1), (a, b) => signedPct(a / b - 1));
+  cmp('Single-author papers', e => e.single_author_share, share0, (a, b) => ppChange(a - b));
+  cmp('Authors with no paper at an earlier tracked conference', e => e.newcomer_share, share0, (a, b) => ppChange(a - b));
+  cmp('Papers with a newcomer as first author', e => e.newcomer_first_author_share, share0, (a, b) => ppChange(a - b));
+  cmp('Authors of the previous edition who published again', e => e.returning_share, share0, (a, b) => ppChange(a - b));
+  // Affiliation-based facts start at the first year with enough data.
+  const yAff = years.find(y => at(y).some(affOk));
+  const yCc = years.find(y => at(y).some(ccOk));
+  const ind = y => wavg(at(y).filter(affOk), e => e.industry_share);
+  if (yAff != null && ind(Y) != null) {
+    const v1 = ind(Y), v0 = yAff < Y ? ind(yAff) : null;
+    add(v0 == null ? 0 : v1 - v0, `Papers with an industry author: ${v0 == null ? '' : `${pct(v0, 0)} in ${yAff}, `}` +
+      `${pct(v1, 0)} in ${Y}${v0 == null ? '' : ` (${ppChange(v1 - v0)})`}.`);
+  }
+  if (yCc != null) {
+    const cc = y => {
+      const m = new Map();
+      for (const e of at(y).filter(ccOk)) for (const [k, v] of Object.entries(e.countries || {})) m.set(k, (m.get(k) || 0) + v * e.papers);
+      const w = at(y).filter(ccOk).reduce((t, e) => t + e.papers, 0);
+      return new Map([...m].map(([k, v]) => [k, v / w]).sort((a, b) => b[1] - a[1]));
+    };
+    const now = cc(Y), then = yCc < Y ? cc(yCc) : null;
+    const top = [...now].slice(0, 3);
+    if (top.length) add(then ? top[0][1] - (then.get(top[0][0]) || 0) : 0,
+      `Papers with an author from ${listJoin(top.map(([k, v]) => `${countryName(k)} ${pct(v, 0)}`))} in ${Y}` +
+      (then ? `; in ${yCc}: ${listJoin(top.map(([k]) => `${countryName(k)} ${pct(then.get(k) || 0, 0)}`))}.` : '.'));
+    const intl = y => wavg(at(y).filter(ccOk), e => e.international_share);
+    if (intl(Y) != null) {
+      const v1 = intl(Y), v0 = yCc < Y ? intl(yCc) : null;
+      add(v0 == null ? 0 : v1 - v0, `Papers with authors from 2+ countries: ${v0 == null ? '' : `${pct(v0, 0)} in ${yCc}, `}` +
+        `${pct(v1, 0)} in ${Y}.`);
+    }
+  }
+  const fShare = y => wavg(at(y), e => metricValue(metricFor('findings_share'), e));
+  const yF = years.find(y => fShare(y) != null);
+  if (yF != null && fShare(Y) != null) add(yF < Y ? fShare(Y) - fShare(yF) : 0,
+    `Findings share of accepted papers: ${yF < Y ? `${pct(fShare(yF), 0)} in ${yF}, ` : ''}${pct(fShare(Y), 0)} in ${Y}.`);
+  $('facts-sub').textContent = `Main conferences of ${Y} against ${Yb}, all series together and weighted ` +
+    'by papers.' + (yAff != null && yAff > Yb ? ` Affiliation data starts in ${yAff}, so industry and ` +
+      `country figures compare with ${yAff}.` : '');
+  $('facts').replaceChildren(...facts.map(([d, text]) => el('li', {},
+    el('span', { class: 'ic', 'aria-hidden': 'true', text: arrow(Math.abs(d) < 0.005 ? 0 : d) }), el('span', { text }))));
+}
+
+function renderCompare() {
+  const m = metricFor($('cmp-metric').value), scope = $('cmp-scope').value, from = +$('cmp-from').value;
+  const confs = conferences();
+  const series = confs.map(c => ({ name: c, color: confColor(c),
+    points: editions(c, scope).filter(e => e.year >= from).map(e => [e.year, metricValue(m, e)]) }));
+  const latest = confs.map(c => editions(c, scope).filter(e => metricValue(m, e) != null).pop()).filter(Boolean)
+    .sort((a, b) => metricValue(m, b) - metricValue(m, a));
+  $('cmp-take').textContent = latest.length
+    ? `${m.label}, latest editions: ${latest.map(e => `${e.conference} ${e.year} ${m.f(metricValue(m, e))}`).join(', ')}.`
+    : `No edition has data for this measure in ${SCOPE_LABELS[scope].toLowerCase()} papers.`;
+  $('cmp-sub').textContent = [m.note, m.gate ? COVERAGE_NOTE : ''].filter(Boolean).join(' ');
+  lineChart($('cmp-chart'), series, { yFmt: m.f, label: m.label });
+}
+
+/* Top-country shares over the editions of one conference (main conference). */
+function countryChart(conf, host, take, sub) {
+  const eds = editions(conf).filter(ccOk);
+  sub.textContent = 'Share of papers (with a known author country) that have at least one author ' +
+    'from the country; a paper with authors from two countries counts for both. ' +
+    'Editions with too little affiliation data are left out.';
+  if (!eds.length) {
+    host.replaceChildren(el('p', { class: 'muted', text: `No ${conf} edition has enough affiliation data yet.` }));
+    dataTable(host, null);
+    take.textContent = '';
+    return;
+  }
+  const tot = new Map();
+  for (const e of eds) for (const [cc, v] of Object.entries(e.countries || {})) tot.set(cc, (tot.get(cc) || 0) + v);
+  const top = [...tot].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([cc]) => cc);
+  const L = eds[eds.length - 1], F = eds[0];
+  const ranked = Object.entries(L.countries || {}).slice(0, 3);
+  take.textContent = `${conf} ${L.year}: ${listJoin(ranked.map(([cc, v]) => `${countryName(cc)} ${pct(v, 0)}`))}` +
+    (F !== L ? `; in ${F.year}: ${listJoin(ranked.map(([cc]) => `${countryName(cc)} ${pct(F.countries?.[cc] ?? 0, 0)}`))}.` : '.');
+  lineChart(host, top.map((cc, i) => ({ name: countryName(cc), color: seriesColor(i), dash: seriesDash(i),
+    points: eds.map(e => [e.year, e.countries?.[cc] ?? 0]) })), { yFmt: share0, label: `${conf}: papers by author country` });
+}
+
+/* Industry / university shares over the editions of one conference (main conference). */
+function sectorChart(conf, host, take, sub) {
+  const eds = editions(conf).filter(e => affOk(e) && e.industry_share != null);
+  sub.textContent = `${SECTOR_NOTE} Shares of papers with at least one registry-matched affiliation.`;
+  if (!eds.length) {
+    host.replaceChildren(el('p', { class: 'muted', text: `No ${conf} edition has enough affiliation data yet.` }));
+    dataTable(host, null);
+    take.textContent = '';
+    return;
+  }
+  const L = eds[eds.length - 1], F = eds[0];
+  take.textContent = `${conf} ${L.year}: ${pct(L.industry_share, 0)} of papers have at least one industry ` +
+    `author, ${pct(L.industry_only_share, 0)} are industry-only and ${pct(L.academia_only_share, 0)} come only ` +
+    'from universities' + (F !== L ? ` (industry author in ${F.year}: ${pct(F.industry_share, 0)}).` : '.');
+  lineChart(host, [['Any industry', 'industry_share'], ['University only', 'academia_only_share'],
+    ['Industry only', 'industry_only_share']].map(([name, k], i) => ({ name, color: seriesColor([1, 0, 3][i]),
+    points: eds.map(e => [e.year, e[k]]) })), { yFmt: share0, label: `${conf}: industry and academia` });
+}
+
 /* Conference overview: all editions of one conference, every scope */
 let confMode = null;
 function selectConference(conf) {
   confMode = conf;
+  showPage('conf');
   buildNav();
-  closePanel();
-  for (const v of VIEWS) $(`view-${v}`).hidden = true;
-  $('view-conf').hidden = false;
-  document.querySelector('.tabs').hidden = true;
-  document.querySelectorAll('main .error').forEach(e => e.remove());
-  $('eyebrow').textContent = 'Conference overview';
-  $('title').textContent = `${conf} — all editions`;
-  $('src').textContent = 'Source: ACL Anthology XML';
-  $('scopes').textContent = '';
+  setCrumbs([['Home', '#'], [conf]]);
+  $('title').textContent = `${conf}: all editions`;
+  setDocTitle(conf);
+  $('src').textContent = '';
   const rows = new Map();  // year -> {scope: entry}
   for (const e of INDEX.filter(x => x.conference === conf)) {
     if (!rows.has(e.year)) rows.set(e.year, {});
@@ -866,61 +1497,78 @@ function selectConference(conf) {
   const totalOf = y => n(y, 'all') ?? n(y, 'main') ?? 0;
   const sum = s => years.reduce((t, y) => t + (n(y, s) || 0), 0);
   const peak = years.reduce((b, y) => totalOf(y) > totalOf(b) ? y : b, years[0]);
-  const card = (label, value) => el('div', { class: 'card' },
-    el('span', { class: 'label', text: label }), el('b', { text: value }));
-  const latestMain = [...years].reverse().find(y => n(y, 'main') != null);
-  $('conf-cards').replaceChildren(
-    card('Editions', `${years.length} (${years[0]}–${years[years.length - 1]})`),
-    card('Main papers, total', fmt(sum('main'))),
-    card('Findings papers, total', fmt(sum('findings'))),
-    card('Workshop papers, total', fmt(sum('workshops'))),
-    card('Largest event', `${peak} · ${fmt(totalOf(peak))}`),
-    card('Latest main', latestMain ? `${latestMain} · ${fmt(n(latestMain, 'main'))}` : '—'));
+  const main = editions(conf);
+  const L = main[main.length - 1], P = main[main.length - 2];
+  const g = P?.papers ? L.papers / P.papers - 1 : null;
+  const card = (label, value, hint, delta) => el('div', { class: 'card' },
+    el('span', { class: 'label', text: label }), el('b', { text: value }),
+    delta || (hint ? el('span', { class: 'hint', text: hint }) : ''));
+  $('conf-cards').replaceChildren(...[
+    card('Editions', fmt(years.length), `${years[0]}–${years[years.length - 1]}`),
+    card(`Main papers in ${L.year}`, fmt(L.papers), '', g == null ? null : el('span', {
+      class: `delta ${g > 0.005 ? 'up' : g < -0.005 ? 'down' : 'flat'}`, text: `${arrow(g)} ${signedPct(g)} vs ${P.year}` })),
+    card('Main papers, all years', fmt(sum('main'))),
+    sum('findings') ? card('Findings papers, all years', fmt(sum('findings'))) : null,
+    sum('workshops') ? card('Workshop papers, all years', fmt(sum('workshops'))) : null,
+    card('Largest event', fmt(totalOf(peak)), `${peak}, all paper groups`),
+  ].filter(Boolean));
+  const old = main.filter(e => e.year <= L.year - 10).pop();
+  const f = n(L.year, 'findings');
+  $('lede').textContent = `${conf} ${L.year} accepted ${fmt(L.papers)} main-conference papers` +
+    (g == null ? '' : `, ${signedPct(g)} compared with ${P.year}`) +
+    (old ? `, and ${(L.papers / old.papers).toFixed(1)}× as many as in ${old.year}` : '') +
+    (f ? `, plus ${fmt(f)} in Findings` : '') + '.' +
+    (L.newcomer_share != null ? ` ${pct(L.newcomer_share, 0)} of its authors had no paper at an earlier tracked conference` +
+      (L.returning_share != null && P ? `, and ${pct(L.returning_share, 0)} of the ${P.year} authors published again.` : '.') : '');
+
   const scopes = ['main', 'findings', 'workshops'];
   const colors = { main: 'var(--c1)', findings: 'var(--c2)', workshops: 'var(--c3)' };
-  $('conf-legend').replaceChildren(...scopes.map(s =>
-    el('span', { style: { '--sw': colors[s] }, text: SCOPE_LABELS[s] })));
+  $('conf-papers-take').textContent = changeSentence(METRICS[0], main, `${conf} main conference`);
   lineChart($('conf-papers'), scopes.map(s => ({
     name: SCOPE_LABELS[s], color: colors[s],
-    points: years.map(y => [y, n(y, s)]).filter(p => p[1] != null) })));
+    points: years.map(y => [y, n(y, s)]).filter(p => p[1] != null) })), { label: `${conf} accepted papers per year` });
 
   const tbl = $('conf-table');
-  const heads = ['Year', 'Main', 'Findings', 'Workshops', 'Whole event', 'Main authors',
-    'Avg authors/paper', 'Single-author', 'International', 'Newcomers'];
-  tbl.replaceChildren(el('thead', {}, el('tr', {},
-    ...heads.map((h, i) => el('th', { class: i ? 'num' : '', text: h })))));
+  const heads = [['Year'], ['Main'], ['Findings'], ['Workshops'], ['Whole event'],
+    ['Change', 'Main papers vs the previous edition'], ['Authors', 'Main-conference authors'],
+    ['Authors / paper'], ['Newcomers', 'Authors with no paper at an earlier tracked conference'],
+    ['Newcomer-led', 'Papers with a newcomer as first author'],
+    ['Returning', 'Authors of the previous edition who published again'],
+    ['Industry author', 'Papers with at least one industry author'],
+    ['Countries'], ['International', 'Papers with authors from 2+ countries']];
+  tbl.replaceChildren(el('caption', { class: 'sr-only', text: `${conf} editions, newest first` }),
+    el('thead', {}, el('tr', {}, ...heads.map(([h, t], i) =>
+      el('th', { scope: 'col', class: i ? 'num' : '', text: h, ...(t ? { title: t } : {}) })))));
   const body = el('tbody');
-  const cell = (v, f = fmt) => el('td', { class: 'num', text: v == null ? '—' : f(v) });
+  const cell = (v, fm = fmt) => el('td', { class: 'num', text: v == null ? '—' : fm(v) });
   for (const y of [...years].reverse()) {
     const m = rows.get(y).main || rows.get(y).all || {};
     const link = (s, text) => {
       const e = rows.get(y)[s];
-      if (!e) return el('td', { class: 'num', text: '—' });
-      return el('td', { class: 'num' }, el('a', { href: `#${e.id}`, text }));
+      return e ? el('td', { class: 'num' }, el('a', { href: `#${e.id}`, text })) : el('td', { class: 'num', text: '—' });
     };
     const first = rows.get(y).main || rows.get(y).all;
     body.append(el('tr', {},
       el('td', {}, first ? el('a', { href: `#${first.id}`, text: String(y) }) : String(y)),
       link('main', fmt(n(y, 'main') ?? 0)), link('findings', fmt(n(y, 'findings') ?? 0)),
       link('workshops', fmt(n(y, 'workshops') ?? 0)), link('all', fmt(totalOf(y))),
+      cell(metricValue(METRICS[1], rows.get(y).main), v => signedPct(v)),
       cell(m.unique_authors), cell(m.avg_authors_per_paper, v => v.toFixed(2)),
-      cell(m.single_author_share, v => pct(v, 0)),
-      cell(m.country_coverage >= MIN_COVERAGE ? m.international_share : null, v => pct(v, 0)),
-      cell(m.newcomer_share, v => pct(v, 0))));
+      cell(m.newcomer_share, share0), cell(m.newcomer_first_author_share, share0),
+      cell(m.returning_share, share0),
+      cell(affOk(m) ? m.industry_share : null, share0),
+      cell(ccOk(m) ? m.n_countries : null), cell(ccOk(m) ? m.international_share : null, share0)));
   }
   tbl.append(body);
 
-  const ms = $('conf-metric');
-  if (!ms.options.length) {
-    for (const [k, label] of METRICS) ms.append(el('option', { value: k, text: label }));
-    ms.value = 'unique_authors';
-  }
   renderConfMetric();
-
-  const main = years.map(y => rows.get(y).main).filter(Boolean);
+  countryChart(conf, $('conf-geo'), $('conf-geo-take'), $('conf-geo-sub'));
+  sectorChart(conf, $('conf-sector'), $('conf-sector-take'), $('conf-sector-sub'));
+  renderInstTrends();
   topicTrends($('conf-topic-trends'), $('conf-topic-trends-sub'), main, conf, 'Main-conference papers');
   renderConfTracks(conf, main);
   renderConfAwards(conf, main);
+  focusHeading($('title'));
 }
 
 /* Topic share over the editions `eds` (sorted by year): one row per topic with a sparkline
@@ -932,8 +1580,8 @@ function topicTrends(host, sub, eds, conf, what) {
   if (!eds.length) { sub.textContent = 'No editions.'; return; }
   const last = eds[eds.length - 1], base = eds[Math.max(0, eds.length - 1 - TREND_SPAN)];
   const y0 = eds[0].year, y1 = last.year, span = Math.max(y1 - y0, 1);
-  sub.textContent = `${what} matching each topic lexicon, ${y0}–${y1}. Each line is scaled to its ` +
-    'own peak; hover it for a year\'s share. Older volumes rarely have abstracts in the Anthology, ' +
+  sub.textContent = `${what} matching each topic's keywords, ${y0}–${y1}. Each line is scaled to its ` +
+    'own peak; hover it for a year\'s share. Older editions rarely have abstracts in the Anthology, ' +
     'so their topics come from titles only and read low.';
   const W = 300, H = 30, P = 2;
   const X = y => (y - y0) / span * W;
@@ -981,6 +1629,8 @@ function yearHeat(table, eds, head, rows) {
     el('tbody', {}, ...rows.map(row => el('tr', {},
       el('td', {}, row.bold ? el('b', { text: row.label }) : row.label),
       ...eds.map(r => cell(row.value(r), row.shade(r), row.title(r), row.bold))))));
+  // Open on the most recent years; older ones are a scroll to the left.
+  requestAnimationFrame(() => { table.parentElement.scrollLeft = table.parentElement.scrollWidth; });
 }
 
 /* Main-conference papers per accepted track (Anthology volume) and year */
@@ -1048,19 +1698,16 @@ function renderConfAwards(conf, main) {
 }
 
 function renderConfMetric() {
-  if (!confMode) return;
-  const key = $('conf-metric').value;
-  const [, label, f, isPct] = METRICS.find(m => m[0] === key);
-  $('conf-metric-h').textContent = `${label} — ${confMode}`;
+  if (mode !== 'conf') return;
+  const m = metricFor($('conf-metric').value);
+  $('conf-metric-h').textContent = `How ${confMode} changes: ${m.label.toLowerCase()}`;
   const scopes = ['main', 'findings', 'workshops'];
   const colors = { main: 'var(--c1)', findings: 'var(--c2)', workshops: 'var(--c3)' };
-  const series = scopes.map(s => ({
-    name: SCOPE_LABELS[s], color: colors[s],
-    points: byScope(s).filter(e => e.conference === confMode).sort((a, b) => a.year - b.year)
-      .map(e => [e.year, e[key] ?? null]) })).filter(s => s.points.length);
-  $('conf-metric-legend').replaceChildren(...series.map(s =>
-    el('span', { style: { '--sw': s.color }, text: s.name })));
-  lineChart($('conf-metric-chart'), series, { yFmt: f, pctAxis: isPct });
+  const series = scopes.map(s => ({ name: SCOPE_LABELS[s], color: colors[s],
+    points: editions(confMode, s).map(e => [e.year, metricValue(m, e)]) }));
+  $('conf-metric-take').textContent = changeSentence(m, editions(confMode), `${confMode} main conference`);
+  $('conf-metric-sub').textContent = [m.note, m.gate ? COVERAGE_NOTE : ''].filter(Boolean).join(' ');
+  lineChart($('conf-metric-chart'), series, { yFmt: m.f, label: `${confMode}: ${m.label}` });
 }
 
 function buildScopes() {
@@ -1069,12 +1716,12 @@ function buildScopes() {
   const event = DATA.event || DATA.id;
   for (const [scope, label] of Object.entries(SCOPE_LABELS)) {
     const e = INDEX.find(x => (x.event || x.id) === event && (x.scope || 'main') === scope);
-    const b = el('button', { class: 'scope', title: e ? '' : `No ${label.toLowerCase()} for this event` },
+    const b = el('button', { class: 'scope', title: e ? '' : `No ${label.toLowerCase()} for this event`,
+      'aria-pressed': String(scope === scopeOf()) },
       label, el('span', { class: 'n', text: e ? fmt(e.papers) : '—' }));
     b.disabled = !e;
-    b.classList.toggle('active', scope === scopeOf());
     if (e) {
-      b.addEventListener('click', () => { location.hash = e.id; });
+      b.addEventListener('click', () => { location.hash = tabHash(e.id); });
       b.addEventListener('pointerenter', () => getDataset(e.id), { once: true });
     }
     host.append(b);
@@ -1111,44 +1758,46 @@ function prepareDataset(d) {
 }
 
 let selectSeq = 0;
-async function selectVolume(id, push = true) {
+async function selectVolume(id, tab = null) {
   const seq = ++selectSeq;
   document.querySelectorAll('main .error').forEach(e => e.remove());
-  $('src').textContent = `Loading ${id}…`;
+  if (id !== currentId) $('src').textContent = `Loading ${id}…`;
   try {
     const d = await getDataset(id);
     if (seq !== selectSeq) return;  // a later selection superseded this one
     DATA = d;
   } catch (e) {
     if (seq !== selectSeq) return;
-    document.querySelectorAll('.nav-vol').forEach(b =>
-      b.classList.toggle('active', b.dataset.id === currentId));
-    if (currentId && location.hash !== '#' + currentId) location.hash = currentId;
     $('src').textContent = '';
-    $('eyebrow').textContent = '';
     $('title').textContent = id;
-    for (const k of ['rows', 'cards', 'team-chart', 'ppa-chart', 'tracks', 'meters', 'count',
-                     'irows', 'icount', 'inst-chart', 'topics', 'terms']) $(k).textContent = '';
-    $(`view-${activeTab}`).append(el('p', { class: 'error' }, 'Could not load ',
-      el('code', { text: `data/${id}.json` }), '.'));
+    $('view-home').hidden = true;
+    $('page').hidden = false;
+    $('page').append(el('p', { class: 'error' }, 'Could not load ',
+      el('code', { text: `data/${id}.json` }), '. Rebuild the data with ', el('code', { text: 'python stats.py' }), '.'));
     return;
   }
-  currentId = id;
-  confMode = null;
-  document.querySelector('.tabs').hidden = false;
-  $('view-conf').hidden = true;
+  const tabChanged = tab && tab !== activeTab;
+  if (tab) activeTab = tab;
   // No award tags in the Anthology for this volume: no Awards tab.
   $('tab-awards').hidden = !DATA.stats.award_papers;
   if ($('tab-awards').hidden && activeTab === 'awards') activeTab = 'overview';
-  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x.dataset.tab === activeTab));
-  for (const v of VIEWS) $(`view-${v}`).hidden = activeTab !== v;
-  if (push && location.hash !== '#' + id) location.hash = id;
+  const same = id === currentId && mode === 'vol';
+  currentId = id;
+  confMode = null;
+  showPage('vol');
+  markTabs();
   buildNav();
   buildScopes();
-  closePanel();
-  $('eyebrow').textContent = `${DATA.conference} ${DATA.year} · ${SCOPE_LABELS[scopeOf()]}`;
-  $('title').textContent = DATA.title;
-  $('src').textContent = `Source: ACL Anthology XML (${DATA.id})`;
+  if (same && !tabChanged) return;
+  if (same) { renderActiveTab(); return; }
+  const me = INDEX.find(e => e.id === DATA.id) || {};
+  setCrumbs([['Home', '#'], [DATA.conference, `#conf:${encodeURIComponent(DATA.conference)}`],
+    [`${DATA.year}${scopeOf() === 'main' ? '' : ` · ${SCOPE_LABELS[scopeOf()]}`}`]]);
+  $('title').textContent = `${DATA.conference} ${DATA.year}: ${SCOPE_LABELS[scopeOf()].toLowerCase()}`;
+  setDocTitle(`${DATA.conference} ${DATA.year}`);
+  $('src').textContent = `${DATA.title} (ACL Anthology ${DATA.id.split('+')[0]})`;
+  $('lede').textContent = editionLede(DATA, me);
+  focusHeading($('title'));
   AUTHORS = new Map(DATA.authors.map(a => [a.key, a]));
   const awardedBy = new Map();
   for (const p of DATA.papers) if (p.award) for (const k of p.authors) inc(awardedBy, k);
@@ -1164,6 +1813,7 @@ async function selectVolume(id, push = true) {
     const c = collab.insts[i], top = topEntries(c.partners, 1)[0];
     return {
       rank: i + 1, idx: i, name: x.name, country: x.country ? countryName(x.country) : '',
+      sector: SECTOR_LABELS[x.type] || '',
       cc: x.country, papers: x.papers, share: x.papers / n,
       first: x.first_author_papers ?? 0, authors: x.authors,
       lead: x.papers ? (x.first_author_papers ?? 0) / x.papers : 0,
@@ -1184,55 +1834,85 @@ function renderActiveTab() {
   if (renderedTabs.has(activeTab)) return;
   renderedTabs.add(activeTab);
   ({ overview: renderOverview, authors: render, inst: renderInst, collab: renderCollab,
-     awards: renderAwards, topics: renderTopics, trends: renderTrends })[activeTab]();
+     awards: renderAwards, topics: renderTopics })[activeTab]();
 }
 
+// Edition URLs carry the open tab: #2025.acl/inst. The summary tab has no suffix.
+const tabHash = id => activeTab === 'overview' ? id : `${id}/${activeTab}`;
+function markTabs() {
+  document.querySelectorAll('.tab').forEach(x => {
+    const on = x.dataset.tab === activeTab;
+    x.setAttribute('aria-selected', String(on));
+    x.tabIndex = on ? 0 : -1;
+  });
+}
 function showTab(name) {
   activeTab = name;
-  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x.dataset.tab === name));
+  markTabs();
   for (const v of VIEWS) $(`view-${v}`).hidden = activeTab !== v;
-  if (activeTab === 'trends' && !renderedTabs.has('trends') && DATA) $('trend-conf').value = DATA.conference;
+  history.replaceState(null, '', `#${tabHash(currentId)}`);
   if (DATA) renderActiveTab();
 }
 
-/* Overview */
+/* One-paragraph summary of an edition, from its stats and index entry. */
+function editionLede(d, me) {
+  const s = d.stats, prev = prevEdition(d);
+  const parts = [`${fmt(s.papers)} papers by ${fmt(s.unique_authors)} authors` +
+    (prev?.papers ? `, ${signedPct(s.papers / prev.papers - 1)} papers compared with ${prev.year}.` : '.')];
+  if (me.newcomer_share != null) parts.push(`${pct(me.newcomer_share, 0)} of the authors had no paper at an ` +
+    'earlier tracked conference' + (me.newcomer_first_author_share != null
+      ? `, and ${pct(me.newcomer_first_author_share, 0)} of the papers have such a newcomer as first author.` : '.'));
+  if (me.returning_share != null && prev) parts.push(`${pct(me.returning_share, 0)} of the ${prev.year} authors published here again.`);
+  if (affOk(s) && s.industry_share != null) parts.push(`${pct(s.industry_share, 0)} of the papers with a known ` +
+    'affiliation have an industry author.');
+  return parts.join(' ');
+}
+
+/* Summary tab */
 function renderOverview() {
   const s = DATA.stats, prev = prevEdition(DATA);
   const me = INDEX.find(e => e.id === DATA.id) || {};
-  const cards = $('cards');
-  cards.textContent = '';
+  // [label, value, previous value, format, change kind: rel(ative) | pts | abs, hint]
   const items = [
-    ['Papers', s.papers, prev && prev.papers, fmt],
-    ['Unique authors', s.unique_authors, prev && prev.unique_authors, fmt],
-    ['Avg authors / paper', s.avg_authors_per_paper, prev && prev.avg_authors_per_paper, v => v.toFixed(2)],
-    ['Single-author papers', s.single_author_papers, null, fmt],
-    ['Newcomer authors', me.newcomer_share, prev && prev.newcomer_share, v => pct(v, 0)],
-    ['Award papers', s.award_papers, null, v => v ? fmt(v) : 'no award data'],
+    ['Papers', s.papers, prev?.papers, fmt, 'rel'],
+    ['Authors', s.unique_authors, prev?.unique_authors, fmt, 'rel'],
+    ['Authors per paper', s.avg_authors_per_paper, prev?.avg_authors_per_paper, v => v.toFixed(1), 'abs',
+      `median ${s.median_authors_per_paper}`],
+    ['Newcomers', me.newcomer_share, prev?.newcomer_share, share0, 'pts',
+      'authors with no earlier paper at a tracked conference'],
+    ['Newcomer-led papers', me.newcomer_first_author_share, prev?.newcomer_first_author_share, share0, 'pts',
+      'first author is a newcomer'],
+    ['Returning authors', me.returning_share, null, share0, null,
+      prev ? `of the ${prev.year} authors` : ''],
+    ['Industry author', affOk(s) ? s.industry_share : null, affOk(prev) ? prev.industry_share : null, share0, 'pts',
+      'papers with a company affiliation'],
+    ['Countries', ccOk(s) ? s.n_countries : null, ccOk(prev) ? prev.n_countries : null, fmt, 'abs',
+      'with at least one paper'],
+    ['Awarded papers', s.award_papers || null, null, fmt, null, 'open the Awards tab'],
   ];
-  for (const [label, v, pv, f] of items) {
+  const cards = [];
+  for (const [label, v, pv, f, kind, hint] of items) {
     if (v == null) continue;
-    const card = el('div', { class: 'card' }, el('span', { class: 'label', text: label }),
-      el('b', { text: f(v) }));
-    if (pv != null && pv !== 0) {
-      const ch = (v - pv) / pv;
-      const cls = Math.abs(ch) < 0.005 ? 'flat' : ch > 0 ? 'up' : 'down';
-      card.append(el('span', { class: `delta ${cls}`,
-        text: `${ch > 0 ? '▲' : ch < 0 ? '▼' : '•'} ${pct(Math.abs(ch), 0)} vs ${prev.year}` }));
+    const card = el('div', { class: 'card' }, el('span', { class: 'label', text: label }), el('b', { text: f(v) }));
+    if (pv != null && kind && prev) {
+      const d = kind === 'rel' ? (pv ? v / pv - 1 : 0) : v - pv;
+      const small = kind === 'abs' ? Math.abs(d) < (Number.isInteger(v) ? 1 : 0.05) : Math.abs(d) < 0.005;
+      const text = kind === 'rel' ? signedPct(d) : kind === 'pts' ? ppChange(d)
+        : `${d >= 0 ? '+' : '−'}${Number.isInteger(v) ? fmt(Math.abs(d)) : Math.abs(d).toFixed(1)}`;
+      card.append(el('span', { class: `delta ${small ? 'flat' : d > 0 ? 'up' : 'down'}`,
+        text: `${arrow(small ? 0 : d)} ${text} vs ${prev.year}` }));
+    } else if (hint) card.append(el('span', { class: 'hint', text: hint }));
+    if (label === 'Awarded papers') {
+      card.classList.add('link');
+      card.tabIndex = 0;
+      card.setAttribute('role', 'link');
+      const go = () => showTab('awards');
+      card.addEventListener('click', go);
+      card.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
     }
-    if (label === 'Newcomer authors') card.title =
-      'Authors not seen in any tracked volume from an earlier year';
-    if (label === 'Award papers') {
-      card.title = v ? 'Open the Awards tab' : 'The Anthology has no award tags for this volume';
-      if (v) {
-        card.classList.add('link');
-        card.tabIndex = 0;
-        card.setAttribute('role', 'link');
-        card.addEventListener('click', () => showTab('awards'));
-        card.addEventListener('keydown', e => { if (e.key === 'Enter') showTab('awards'); });
-      }
-    }
-    cards.append(card);
+    cards.push(card);
   }
+  $('cards').replaceChildren(...cards);
 
   const team = Object.entries(s.authors_per_paper_dist);
   const maxSize = +team[team.length - 1][0];
@@ -1242,14 +1922,18 @@ function renderOverview() {
   for (let k = 1; k <= Math.min(maxSize, 20); k++) dense.push([String(k), s.authors_per_paper_dist[k] || 0]);
   for (const [k, v] of team) if (+k > 20) tail += v;
   if (tail) dense.push(['21+', tail]);
+  const mode_ = dense.reduce((b, x) => x[1] > b[1] ? x : b);
+  $('team-take').textContent = `The typical paper has ${s.median_authors_per_paper} authors (median; ` +
+    `average ${s.avg_authors_per_paper.toFixed(1)}). The most common team size is ${mode_[0]}; ` +
+    `${plural(s.single_author_papers, 'paper')} (${pct(s.single_author_papers / s.papers)}) have a single author.`;
   columnChart($('team-chart'), dense, {
-    marker: s.median_authors_per_paper,
+    marker: s.median_authors_per_paper, label: 'Papers by number of authors', cols: ['Authors', 'Papers'],
     tipFmt: (l, v) => `${l} author${l === '1' ? '' : 's'}: ${fmt(v)} papers (${pct(v / s.papers)})`,
   });
 
   const ppa = Object.entries(s.papers_per_author_dist);
   columnChart($('ppa-chart'), ppa, {
-    log: true,
+    log: true, label: 'Authors by number of papers', cols: ['Papers', 'Authors'],
     tipFmt: (l, v) => `${fmt(v)} author${v === 1 ? '' : 's'} with ${l} paper${l === '1' ? '' : 's'}`,
   });
 
@@ -1257,48 +1941,88 @@ function renderOverview() {
   tracks.textContent = '';
   tracks.className = '';
   const td = Object.entries(s.track_dist || {});
-  const many = td.length > 8;
+  const many = td.length > 6;
   $('tracks-h').textContent = scopeOf() === 'workshops' ? 'Workshops'
-    : scopeOf() === 'all' ? 'Paper types & workshops' : 'Paper types';
-  $('tracks-sub').textContent = many ? 'Papers per sub-volume.' : 'Share of papers per sub-volume.';
+    : scopeOf() === 'all' ? 'Paper types and workshops' : 'Paper types';
+  const [bigT, bigN] = td[0] || ['', 0];
+  $('tracks-sub').textContent = td.length
+    ? `${TRACK_LABELS[bigT] || bigT} is the largest group with ${pct(bigN / s.papers, 0)} of the papers` +
+      (td.length > 1 ? `, out of ${td.length} groups.` : '.')
+    : 'No paper types recorded.';
   if (many) {
-    hbars(tracks, td.map(([k, v]) => ({ label: TRACK_LABELS[k] || k, value: v,
+    hbars(tracks, td.slice(0, 25).map(([k, v]) => ({ label: TRACK_LABELS[k] || k, value: v,
       text: `${fmt(v)} · ${pct(v / s.papers, 0)}` })));
-  } else {
-    const stack = el('div', { class: 'stack' });
-    td.forEach(([k, v], i) => {
-      const seg = el('div', { style: { flex: v, background: `var(${CONF_COLORS[i % 6]})` } });
-      attachTip(seg, `${TRACK_LABELS[k] || k}: ${fmt(v)} (${pct(v / s.papers)})`);
-      stack.append(seg);
-    });
-    tracks.append(stack, el('div', { class: 'legend' }, ...td.map(([k, v], i) =>
-      el('span', { style: { '--sw': `var(${CONF_COLORS[i % 6]})` },
-        text: `${TRACK_LABELS[k] || k} ${pct(v / s.papers, 0)}` }))));
+  } else stackBar(tracks, td.map(([k, v], i) => [TRACK_LABELS[k] || k, v, seriesColor(i)]), s.papers);
+
+  // Industry and academia: papers with a matched, typed affiliation split by sector mix.
+  const secOk = affOk(s) && s.industry_share != null;
+  $('sector-box').hidden = !secOk;
+  if (secOk) {
+    const ind = s.industry_share, only = s.industry_only_share, uni = s.academia_only_share;
+    const n = s.papers_with_sector;
+    $('ed-sector-take').textContent = `Of the ${fmt(n)} papers with a registry-matched affiliation, ` +
+      `${pct(ind, 0)} have at least one industry author and ${pct(only, 0)} are industry-only` +
+      (prev && affOk(prev) && prev.industry_share != null ? ` (${prev.year}: ${pct(prev.industry_share, 0)} with an industry author).` : '.');
+    stackBar($('ed-sector'), [['Universities only', uni * n, 'var(--c1)'],
+      ['Industry and others', (ind - only) * n, 'var(--c5)'], ['Industry only', only * n, 'var(--c2)'],
+      ['Other mixes (labs, government, non-profit)', Math.max(0, 1 - ind - uni) * n, 'var(--c6)']], n);
+    $('ed-sector').append(el('p', { class: 'sub', text: SECTOR_NOTE }));
+  }
+
+  // Top countries, with the previous edition as tick marks.
+  const cOk = ccOk(s) && s.papers_with_country;
+  $('ed-country-box').hidden = !cOk;
+  if (cOk) {
+    const pc = s.papers_with_country;
+    const top = Object.entries(s.country_dist).slice(0, 8);
+    $('ed-country-take').textContent = `${listJoin(top.slice(0, 3).map(([cc, v]) =>
+      `${countryName(cc)} ${pct(v / pc, 0)}`))} of the papers with a known author country; ` +
+      `${pct(s.international_share, 0)} have authors from 2+ countries.`;
+    const pv = prev && ccOk(prev) ? prev.countries : null;
+    hbars($('ed-countries'), top.map(([cc, v]) => ({ label: countryName(cc), value: v / pc,
+      ghost: pv ? pv[cc] ?? 0 : null, text: pct(v / pc, 0),
+      tip: `${countryName(cc)}: ${fmt(v)} papers` + (pv ? `; ${pct(pv[cc] ?? 0)} in ${prev.year}` : '') })),
+      null, { fill: `${DATA.year}`, tick: prev ? `${prev.year}` : '' });
   }
 
   const meters = $('meters');
   meters.textContent = '';
   for (const [label, v, note] of [
-    ['Authors with a single paper', s.one_paper_author_share,
-      'Long tail: most authors appear once per venue.'],
-    ['Slots held by top 1% of authors', s.top1pct_author_slot_share,
-      'Concentration of output among the most prolific authors.'],
-    ['Largest co-authorship component', s.largest_component_share,
-      `${fmt(s.collab_components)} connected groups; share of authors in the biggest one.`],
-    ['Author slots with an affiliation', s.affiliation_coverage,
-      'Coverage of self-reported institution data.'],
-    ['Papers with authors from 2+ countries', s.international_share,
-      'Among papers where at least one author\'s country is known.'],
-    ['Author slots with an explicit Anthology person ID', s.anthology_id_coverage,
-      'Other mentions are resolved through the Anthology people registry by name; ' +
+    ['Authors with a single paper here', s.one_paper_author_share,
+      'Most authors appear once per conference.'],
+    ['Author slots held by the most prolific 1%', s.top1pct_author_slot_share,
+      'How concentrated the output is among the most prolific authors.'],
+    ['Authors in the largest co-author network', s.largest_component_share,
+      `${fmt(s.collab_components)} separate groups of co-authors; the share of authors in the biggest one.`],
+    ['Papers involving the 10 largest institutions', affOk(s) ? s.top10_inst_share : null,
+      `${fmt(s.n_institutions)} institutions have at least one paper.`],
+    ['Author slots with a known affiliation', s.affiliation_coverage,
+      'How complete the institution data is.'],
+    ['Author slots with an Anthology person ID', s.anthology_id_coverage,
+      'Other names are matched through the Anthology people registry; ' +
       `${fmt(s.shared_name_records || 0)} records here share a name with another record.`],
   ]) {
     if (v == null) continue;
     meters.append(el('div', { class: 'meter' },
       el('div', { class: 'top' }, el('span', { text: label }), el('b', { text: pct(v) })),
-      el('div', { class: 'track' }, el('div', { class: 'fill', style: { width: pct(v) } })),
+      el('div', { class: 'track', role: 'presentation' }, el('div', { class: 'fill', style: { width: pct(v) } })),
       el('div', { class: 'hint', text: note })));
   }
+}
+
+/* 100% stacked bar with a legend that prints each share; parts = [[label, value, colour]]. */
+function stackBar(host, parts, total) {
+  host.className = '';
+  parts = parts.filter(([, v]) => v > 0);
+  const stack = el('div', { class: 'stack', role: 'img',
+    'aria-label': parts.map(([l, v]) => `${l} ${pct(v / total, 0)}`).join(', ') });
+  for (const [l, v, c] of parts) {
+    const seg = el('div', { style: { flex: v, background: c } });
+    attachTip(seg, `${l}: ${fmt(Math.round(v))} (${pct(v / total)})`);
+    stack.append(seg);
+  }
+  host.replaceChildren(stack, el('div', { class: 'legend' }, ...parts.map(([l, v, c]) =>
+    el('span', { style: { '--sw': c }, text: `${l} ${pct(v / total, 0)}` }))));
 }
 
 /* Sorting helpers */
@@ -1362,7 +2086,7 @@ function openPanel(a, trigger) {
   lastFocus = trigger || null;
   $('p-author').hidden = false;
   $('p-inst').hidden = true;
-  $('panel').setAttribute('aria-label', 'Author detail');
+  $('p-vol').hidden = false;
   $('p-name').textContent = a.name;
   $('p-stats').textContent = `${a.papers.length} papers · ${a.first_author.length} first-authored · ` +
     `${a.coauthors.size} co-authors`;
@@ -1398,15 +2122,44 @@ function openPanel(a, trigger) {
     const label = c && c.namesakes > 0 ? `${c.name} (${whoLine(c)})` : (c?.name ?? key);
     return { label, value: n, text: `${n} paper${n > 1 ? 's' : ''}` };
   }));
-  $('panel').classList.add('open');
-  $('backdrop').classList.add('open');
-  $('p-close').focus();
+  showPanel();
 }
 
+/* A person found by search: cross-conference history only. rec = people-shard record. */
+function openPerson(key, rec, trigger) {
+  lastFocus = trigger || null;
+  $('p-author').hidden = false;
+  $('p-inst').hidden = true;
+  $('p-vol').hidden = true;
+  $('p-name').textContent = rec.name;
+  $('p-stats').textContent = '';
+  $('p-affs').textContent = rec.aff?.length ? `Latest affiliation: ${rec.aff.join(' · ')}` : '';
+  const pid = $('p-id');
+  pid.textContent = '';
+  if (!rec.ambiguous) pid.append('Anthology profile ', el('a', {
+    href: `https://aclanthology.org/people/${key.replace(/^~/, '')}/`, target: '_blank', rel: 'noopener',
+    text: key.replace(/^~/, '') }));
+  showPanel();
+  renderHistory({ key, name: rec.name });
+}
+
+// The panel is a modal dialog: inert while closed, focus kept inside while open.
+function showPanel() {
+  const p = $('panel');
+  p.inert = false;
+  p.classList.add('open');
+  $('backdrop').classList.add('open');
+  p.querySelectorAll('.panel-b').forEach(b => { b.scrollTop = 0; });
+  $('p-close').focus();
+}
 function closePanel() {
-  $('panel').classList.remove('open');
+  const p = $('panel');
+  if (!p.classList.contains('open')) return;
+  p.classList.remove('open');
+  p.inert = true;
   $('backdrop').classList.remove('open');
-  if (lastFocus) { lastFocus.focus(); lastFocus = null; }
+  if (lastFocus?.isConnected) lastFocus.focus();
+  lastFocus = null;
 }
 
 /* Cross-venue history of one person (data/people/<shard>.json) */
@@ -1460,10 +2213,12 @@ async function renderHistory(a) {
   const y0 = years[0], y1 = years[years.length - 1];
   const cols = [];
   for (let y = y0; y <= y1; y++) cols.push([String(y), perYear.get(y) || 0]);
-  columnChart(chart, cols, { tipFmt: (l, v) => `${l}: ${v} paper${v === 1 ? '' : 's'}` });
+  columnChart(chart, cols, { label: `${a.name}: papers per year`, table: false,
+    tipFmt: (l, v) => `${l}: ${v} paper${v === 1 ? '' : 's'}` });
   const tbl = el('table', { style: { marginTop: '.5rem' } },
-    el('thead', {}, el('tr', {}, ...['Year', 'Venue', 'Papers', '1st', 'Last', '🏆']
-      .map((h, i) => el('th', { class: i > 1 ? 'num' : '', text: h, style: { position: 'static' } })))));
+    el('caption', { class: 'sr-only', text: `${a.name}: papers per conference, newest first` }),
+    el('thead', {}, el('tr', {}, ...['Year', 'Conference', 'Papers', 'First author', 'Last author', 'Awards']
+      .map((h, i) => el('th', { scope: 'col', class: i > 1 ? 'num' : '', text: h, style: { position: 'static' } })))));
   const body = el('tbody');
   for (const v of [...V].reverse()) {
     const id = v.scope === 'main' ? v.event : `${v.event}+${v.scope}`;
@@ -1533,10 +2288,73 @@ function instCollab(d) {
     pairs: [...pairs.values()].sort((x, y) => y.n - x.n || x.a - y.a || x.b - y.b) };
 }
 
-function barsOrNone(host, rows, empty) {
-  if (rows.length) return hbars(host, rows);
+function barsOrNone(host, rows, empty, key) {
+  if (rows.length) return hbars(host, rows, null, key);
+  if (host.previousElementSibling?.matches('.legend.key')) host.previousElementSibling.remove();
   host.className = 'muted';
   host.textContent = empty;
+}
+
+const loadInstHist = () => INST_HIST ??= loadJSON('data/institutions.json');
+const placeLine = (cc, type) => [cc ? countryName(cc) : '', SECTOR_LABELS[type] || ''].filter(Boolean).join(' · ');
+
+/* An institution's papers at every tracked conference (data/institutions.json). */
+async function renderInstHistory(name, host) {
+  host.replaceChildren(el('span', { class: 'muted', text: 'Loading…' }));
+  let rec;
+  try {
+    rec = (await loadInstHist())[name];
+  } catch (e) {
+    host.replaceChildren(el('span', { class: 'muted', text: 'History unavailable: rebuild the data with python stats.py.' }));
+    return;
+  }
+  if (!$('panel').classList.contains('open') || $('p-name').textContent !== name) return;
+  if (!rec) {
+    host.replaceChildren(el('p', { class: 'muted', text: 'This affiliation is not matched to the Research ' +
+      'Organization Registry, so it is not tracked across conferences.' }));
+    return;
+  }
+  const V = rec.venues.map(([event, year, conf, scope, n, first]) => ({ event, year, conf, scope, n, first }));
+  const total = V.reduce((t, v) => t + v.n, 0), first = V.reduce((t, v) => t + v.first, 0);
+  const years = V.map(v => v.year);
+  const sizeOf = v => INDEX.find(e => e.event === v.event && e.scope === v.scope)?.papers;
+  const chart = el('div');
+  host.replaceChildren(el('p', { class: 'muted', style: { margin: '0 0 .4rem' },
+    text: `${fmt(total)} papers (${fmt(first)} with a first author from it) at ${new Set(V.map(v => v.event)).size} ` +
+      `events, ${Math.min(...years)}–${Math.max(...years)}. Main-conference papers per year; editions ` +
+      'with too little affiliation data are left out:' }), chart);
+  // Every well-covered main edition of a conference it published at: 0 when absent that year.
+  const confs = [...new Set(V.map(v => v.conf))];
+  lineChart(chart, confs.map(c => ({ name: c, color: confColor(c),
+    points: editions(c).filter(e => e.year >= Math.min(...years) && affOk(e)).map(e =>
+      [e.year, V.find(v => v.event === e.event && v.scope === 'main')?.n ?? 0]) })),
+    { label: `${name}: main-conference papers per year` });
+  const body = el('tbody', {}, ...[...V].reverse().map(v => {
+    const id = v.scope === 'main' ? v.event : `${v.event}+${v.scope}`;
+    const link = el('a', { href: `#${id}/inst`, text: `${v.conf} ${SCOPE_LABELS[v.scope]}` });
+    const size = sizeOf(v);
+    return el('tr', {}, el('td', { text: v.year }), el('td', {}, link), el('td', { class: 'num', text: v.n }),
+      el('td', { class: 'num', text: size ? pct(v.n / size) : '—' }), el('td', { class: 'num', text: v.first }));
+  }));
+  host.append(el('table', { style: { marginTop: '.5rem' } },
+    el('caption', { class: 'sr-only', text: `${name}: papers per conference, newest first` }),
+    el('thead', {}, el('tr', {}, ...['Year', 'Conference', 'Papers', 'Share of papers', 'First author']
+      .map((h, i) => el('th', { scope: 'col', class: i > 1 ? 'num' : '', text: h, style: { position: 'static' } })))),
+    body));
+}
+
+/* An institution found by search: cross-conference history only. */
+function openInstHistory(name, rec, trigger) {
+  lastFocus = trigger || null;
+  $('p-author').hidden = true;
+  $('p-inst').hidden = false;
+  $('pi-vol').hidden = $('pi-vol-pubs').hidden = true;
+  $('p-name').textContent = name;
+  $('p-stats').textContent = '';
+  $('p-affs').textContent = placeLine(rec.country, rec.type);
+  $('p-id').textContent = '';
+  showPanel();
+  renderInstHistory(name, $('pi-history'));
 }
 
 function openInstPanel(x, trigger) {
@@ -1544,19 +2362,19 @@ function openInstPanel(x, trigger) {
   const c = x.collab, names = DATA.institutions.map(i => i.name);
   $('p-author').hidden = true;
   $('p-inst').hidden = false;
-  $('panel').setAttribute('aria-label', 'Institution detail');
+  $('pi-vol').hidden = $('pi-vol-pubs').hidden = false;
   $('p-name').textContent = x.name;
-  $('p-stats').textContent = `${fmt(x.papers)} papers · ${fmt(x.first)} first-authored (${pct(x.lead, 0)}) · ` +
-    `${fmt(x.last)} last-authored · ${fmt(c.solo)} single-institution · ` +
-    `${fmt(c.partners.size)} partner institutions (top 3 = ${pct(x.conc, 0)} of joint links) · ` +
-    `${fmt(x.authors)} authors` + (x.awards ? ` · ${x.awards} awarded` : '');
-  $('p-affs').textContent = x.cc ? countryName(x.cc) : '';
+  $('p-stats').textContent = `In this edition: ${plural(x.papers, 'paper')}, ${fmt(x.first)} with a first author ` +
+    `from it (${pct(x.lead, 0)}), ${fmt(x.last)} with a last author from it, ${pct(x.solo, 0)} without another ` +
+    `institution; ${plural(c.partners.size, 'partner institution')}; ${plural(x.authors, 'author')}` +
+    (x.awards ? `; ${plural(x.awards, 'awarded paper')}` : '') + '.';
+  $('p-affs').textContent = placeLine(x.cc, DATA.institutions[x.idx].type);
   $('p-id').textContent = '';
   barsOrNone($('pi-partners'), topEntries(c.partners, 20).map(([j, n]) => {
     const led = c.leads.get(j) || 0;
     return { label: names[j], value: n, ghost: led, text: `${n} · led ${led}`,
       tip: `${x.name} + ${names[j]}: ${n} papers; ${x.name} first author on ${led}` };
-  }), 'No co-authoring institutions.');
+  }), 'No co-authoring institutions.', { fill: 'Joint papers', tick: `Of those, led by ${x.name}` });
   const others = x.papers - x.first;
   $('pi-ledby-sub').textContent = `${fmt(others)} papers where ${x.name} is not first author` +
     (c.unknownLead ? `; first author's affiliation unknown on ${fmt(c.unknownLead)}.` : '.');
@@ -1573,17 +2391,18 @@ function openInstPanel(x, trigger) {
     tip: `${names[j]} last author on ${n} of ${x.name}'s ${firstMulti} first-authored papers` })),
     'No first-authored multi-author papers.');
   const vol = DATA.stats, tracks = [...c.tracks.entries()].sort((a, b) => b[1] - a[1]);
+  const edKey = { fill: x.name, tick: 'Whole edition' };
   barsOrNone($('pi-tracks'), tracks.map(([t, n]) => ({
     label: TRACK_LABELS[t] || t || '—', value: n / x.papers, ghost: (vol.track_dist[t] || 0) / vol.papers,
     text: `${n} · ${pct(n / x.papers, 0)}`,
     tip: `${pct(n / x.papers)} of ${x.name}'s papers vs ${pct((vol.track_dist[t] || 0) / vol.papers)} overall` })),
-    'No track data.');
+    'No track data.', edKey);
   const topicNames = Object.keys(vol.topics || {});
   barsOrNone($('pi-topics'), topicNames.map((t, i) => ({ t, n: c.topics[i] })).filter(r => r.n)
     .sort((a, b) => b.n - a.n).map(({ t, n }) => ({
       label: t, value: n / x.papers, ghost: vol.topics[t], text: `${n} · ${pct(n / x.papers, 0)}`,
       tip: `${t}: ${pct(n / x.papers)} of ${x.name}'s papers vs ${pct(vol.topics[t])} overall` })),
-    'No topic matches.');
+    'No topic matches.', edKey);
   const pubs = $('pi-pubs');
   pubs.textContent = '';
   for (const i of c.papers) {
@@ -1599,41 +2418,39 @@ function openInstPanel(x, trigger) {
     if (rest.length) div.append(el('span', { class: 'co', text: 'with ' + rest.join(', ') }));
     pubs.append(div);
   }
-  $('panel').classList.add('open');
-  $('backdrop').classList.add('open');
-  $('p-close').focus();
+  showPanel();
+  renderInstHistory(x.name, $('pi-history'));
 }
 
 /* Institutions */
 function renderInst() {
   const s = DATA.stats, prev = prevEdition(DATA);
   $('inst-note').textContent = instView.length
-    ? `Affiliations are self-reported (${pct(s.affiliation_coverage)} of author slots). ` +
-      'They are matched to the Research Organization Registry (ROR), which merges spelling ' +
-      `variants and gives the country (known for ${pct(s.country_coverage)} of slots); ` +
-      'unmatched strings are shown as written. Counts are papers with at least one author ' +
-      'from the institution.'
-    : 'No affiliation data for this volume (the Anthology records affiliations only for newer volumes).';
+    ? `Affiliations are self-reported (known for ${pct(s.affiliation_coverage, 0)} of author slots) and ` +
+      'matched to the Research Organization Registry, which merges spelling variants and gives the ' +
+      `country (known for ${pct(s.country_coverage, 0)} of slots); unmatched names are shown as written. ` +
+      'Counts are papers with at least one author from the institution. Open an institution for its ' +
+      'partners and its papers at every tracked conference.'
+    : 'No affiliation data for this edition: the Anthology records affiliations only for recent proceedings.';
   $('inst-chart-box').hidden = !instView.length;
   $('country-box').hidden = !s.papers_with_country;
   if (s.papers_with_country) {
     const pc = s.papers_with_country;
-    $('country-sub').textContent = `Share of the ${fmt(pc)} papers with a known author country ` +
-      `(a paper counts for every country among its authors). ${pct(s.international_share)} ` +
-      'have authors from 2+ countries.' + (prev ? ` Tick = ${DATA.conference} ${prev.year}.` : '');
-    hbars($('countries'), Object.entries(s.country_dist).slice(0, 15).map(([cc, v]) => {
-      const pv = prev?.countries?.[cc];
-      return { label: countryLabel(cc), value: v / pc, ghost: pv, text: `${fmt(v)} · ${pct(v / pc, 0)}`,
-        tip: `${countryName(cc)}: ${fmt(v)} papers (${pct(v / pc)})` +
-          (pv != null ? `; ${pct(pv)} in ${prev.year}` : '') };
-    }));
+    $('country-sub').textContent = `Share of the ${fmt(pc)} papers with a known author country; ` +
+      `a paper counts for every country among its authors. ${pct(s.international_share, 0)} ` +
+      'have authors from 2+ countries.';
+    const pv = prev && ccOk(prev) ? prev.countries : null;
+    hbars($('countries'), Object.entries(s.country_dist).slice(0, 15).map(([cc, v]) => ({
+      label: countryLabel(cc), value: v / pc, ghost: pv ? pv[cc] ?? 0 : null, text: `${fmt(v)} · ${pct(v / pc, 0)}`,
+      tip: `${countryName(cc)}: ${fmt(v)} papers (${pct(v / pc)})` + (pv ? `; ${pct(pv[cc] ?? 0)} in ${prev.year}` : '') })),
+      null, { fill: `${DATA.year}`, tick: prev ? `${prev.year}` : '' });
   }
   if (instView.length) hbars($('inst-chart'), instView.slice(0, 20).map(x => ({
     label: x.name, value: x.papers, ghost: x.first,
-    text: `${fmt(x.papers)} · ${pct(x.share)} · lead ${pct(x.lead, 0)}`,
+    text: `${fmt(x.papers)} · ${pct(x.share)}`,
     tip: `${x.name}: ${x.papers} papers, ${x.first} first-authored (${pct(x.lead)}), ` +
       `${x.authors} authors; top partner ${x.partner || '—'}`,
-  })));
+  })), null, { fill: 'Papers', tick: 'Of those, with a first author from it' });
 
   const q = $('iq').value.trim().toLowerCase();
   const min = +$('imin').value || 1;
@@ -1649,13 +2466,13 @@ function renderInst() {
     btn.addEventListener('click', () => openInstPanel(x, btn));
     tbody.append(el('tr', {},
       el('td', { text: x.rank }), el('td', {}, btn), el('td', { text: countryLabel(x.cc) }),
+      el('td', { text: x.sector || '—' }),
       el('td', { class: 'num', text: x.papers }), el('td', { class: 'num', text: pct(x.share) }),
       el('td', { class: 'num', text: x.first }), el('td', { class: 'num', text: x.awards || '' }),
       el('td', { class: 'num', text: pct(x.lead, 0) }),
       el('td', { class: 'num', text: x.last }),
       el('td', { class: 'num', text: pct(x.solo, 0) }),
       el('td', { text: x.partner ? `${x.partner} (${x.partnerN})` : '—' }),
-      el('td', { class: 'num', text: x.collab.links ? pct(x.conc, 0) : '—' }),
       el('td', { class: 'num', text: x.authors })));
   }
 }
@@ -1666,17 +2483,17 @@ function renderCollab() {
   const has = PAIRS.length > 0;
   const known = INST_STATS;
   $('collab-note').textContent = instView.length
-    ? `Built from ROR-matched affiliations (${pct(s.affiliation_coverage)} of author slots). ` +
+    ? `Built from registry-matched affiliations (known for ${pct(s.affiliation_coverage, 0)} of author slots). ` +
       `The first author's institution is known on ${fmt(known.firstKnown)} of ${fmt(INST_WITH)} papers ` +
-      `with any matched affiliation, the last author's on ${fmt(known.lastKnown)} of ` +
-      `${fmt(known.multiAuthor)} multi-author ones, so lead and last-author counts are lower bounds. ` +
-      'Click an institution in the network or the Institutions table for its partners.'
-    : 'No affiliation data for this volume (the Anthology records affiliations only for newer volumes).';
+      `with a matched affiliation, the last author's on ${fmt(known.lastKnown)} of ` +
+      `${fmt(known.multiAuthor)} multi-author ones, so "led by" counts are lower bounds. ` +
+      'Open an institution in the network or the institutions table for its partners.'
+    : 'No affiliation data for this edition: the Anthology records affiliations only for recent proceedings.';
   for (const id of ['pairs-box', 'net-box', 'cpairs-box', 'pt-box']) $(id).hidden = !has;
   if (has) {
-    $('pairs-sub').textContent = `${pct(INST_MULTI / INST_WITH)} of the ${fmt(INST_WITH)} papers with a ` +
-      'matched affiliation involve 2+ institutions. Most frequent co-authoring pairs, leading partner ' +
-      'first; value = joint papers · led by first / led by second / other or unknown; tick = led by first.';
+    $('pairs-sub').textContent = `${pct(INST_MULTI / INST_WITH, 0)} of the ${fmt(INST_WITH)} papers with a ` +
+      'matched affiliation involve 2+ institutions. The partner that led more of the joint papers comes ' +
+      'first; the numbers are joint papers, then led by the first / by the second / by someone else or unknown.';
     hbars($('pairs'), PAIRS.slice(0, 20).map(r => {
       const [p, q, lp, lq] = r.leadB > r.leadA ? [r.b, r.a, r.leadB, r.leadA] : [r.a, r.b, r.leadA, r.leadB];
       return { label: `${names[p]} + ${names[q]}`, value: r.n, ghost: lp,
@@ -1684,7 +2501,7 @@ function renderCollab() {
         tip: `${names[p]} + ${names[q]}: ${r.n} papers; first author from ${names[p]} on ${lp}, ` +
           `${names[q]} on ${lq}, elsewhere/unknown on ${r.n - lp - lq}` +
           (r.awards ? `; ${r.awards} awarded` : '') };
-    }));
+    }), null, { fill: 'Joint papers', tick: 'Of those, led by the first partner' });
     renderNetwork();
     renderCountryPairs();
     renderPairTrends();
@@ -1736,7 +2553,7 @@ function renderNetwork() {
   const Y = v => pad + (v - y0) * sc + ((H - 2 * pad) - (y1 - y0) * sc) / 2;
   const maxP = Math.max(1, ...nodes.map(x => x.papers));
   const ccs = Object.entries(nodes.reduce((m, x) => (x.cc && (m[x.cc] = (m[x.cc] || 0) + x.papers), m), {}))
-    .sort((a, b) => b[1] - a[1]).slice(0, CONF_COLORS.length).map(([cc]) => cc);
+    .sort((a, b) => b[1] - a[1]).slice(0, CONF_COLORS.length - 1).map(([cc]) => cc);  // grey stays "other"
   const col = cc => ccs.includes(cc) ? `var(${CONF_COLORS[ccs.indexOf(cc)]})` : 'var(--muted)';
   $('net-legend').replaceChildren(...ccs.map(cc => el('span', { style: { '--sw': col(cc) }, text: countryName(cc) })),
     el('span', { style: { '--sw': 'var(--muted)' }, text: 'other / unknown' }));
@@ -1785,30 +2602,29 @@ function renderCountryPairs() {
   }
   const top = [...pairs.values()].sort((x, y) => y.n - x.n || x.a.localeCompare(y.a)).slice(0, 20);
   $('cpairs-sub').textContent = `${fmt(intl)} papers have matched institutions in 2+ countries. ` +
-    'Most frequent country pairs, leading country first; value = papers · led by first / second / ' +
-    'other or unknown; tick = led by first.';
+    'The country that led more of the joint papers comes first; the numbers are joint papers, then led ' +
+    'by the first / by the second / by another country or unknown.';
   barsOrNone($('cpairs'), top.map(r => {
     const [p, q, lp, lq] = r.leadB > r.leadA ? [r.b, r.a, r.leadB, r.leadA] : [r.a, r.b, r.leadA, r.leadB];
     return { label: `${countryName(p)} + ${countryName(q)}`, value: r.n, ghost: lp,
       text: `${r.n} · ${lp}/${lq}/${r.n - lp - lq}`,
       tip: `${countryName(p)} + ${countryName(q)}: ${r.n} papers; first author from ${countryName(p)} ` +
         `on ${lp}, ${countryName(q)} on ${lq}` };
-  }), 'No international papers with matched affiliations.');
+  }), 'No international papers with matched affiliations.', { fill: 'Joint papers', tick: 'Of those, led by the first country' });
 }
 
-async function loadInstTrends() {
-  if (!INST_TRENDS) INST_TRENDS = await loadJSON('data/inst_trends.json');
-  return INST_TRENDS;
-}
+const loadInstTrends = () => INST_TRENDS ??= loadJSON('data/inst_trends.json');
 
 async function renderPairTrends() {
   let all;
   try { all = await loadInstTrends(); }
-  catch (e) { $('pt-sub').textContent = 'data/inst_trends.json missing — run python stats.py.'; return; }
+  catch (e) { $('pt-sub').textContent = 'Pair trends unavailable: rebuild the data with python stats.py.'; return; }
+  if (mode !== 'vol') return;
   const scope = scopeOf(), conf = DATA.conference, t = all[scope]?.[conf];
   const host = $('pt-chart');
   if (!t || !t.pairs?.length) {
-    host.textContent = ''; $('pt-legend').textContent = '';
+    host.textContent = '';
+    dataTable(host, null);
     $('pt-sub').textContent = `No institution pairs for ${conf} (${SCOPE_LABELS[scope]}).`;
     return;
   }
@@ -1820,11 +2636,9 @@ async function renderPairTrends() {
   $('pt-sub').textContent = `${conf}, ${SCOPE_LABELS[scope]}: joint papers per year for the ${t.pairs.length} ` +
     'pairs with most joint papers across all years.' +
     (skipped.length ? ` Left out (under ${pct(MIN_COVERAGE, 0)} affiliation coverage): ${skipped.join(', ')}.` : '');
-  const color = i => `hsl(${(i * 360 / picked.length + 220) % 360} 65% 58%)`;
-  $('pt-legend').replaceChildren(...picked.map((x, i) =>
-    el('span', { style: { '--sw': color(i) }, text: `${x.a} + ${x.b}` })));
-  lineChart(host, picked.map((x, i) => ({ name: `${x.a} + ${x.b}`, color: color(i),
-    points: t.years.map((y, j) => [+y, skipped.includes(y) ? null : x.counts[j]]) })));
+  lineChart(host, picked.map((x, i) => ({ name: `${x.a} + ${x.b}`, color: seriesColor(i), dash: seriesDash(i),
+    points: t.years.map((y, j) => [+y, skipped.includes(y) ? null : x.counts[j]]) })),
+    { label: `${conf}: joint papers of institution pairs` });
 }
 
 function renderAuthorTeams() {
@@ -1958,15 +2772,17 @@ function renderAwardTable() {
 /* Topics */
 function renderTopics() {
   const s = DATA.stats, prev = prevEdition(DATA);
-  $('topics-sub').textContent = prev
-    ? `Share of ${DATA.conference} ${DATA.year} papers; tick = ${DATA.conference} ${prev.year}.`
-    : `Share of ${DATA.conference} ${DATA.year} papers.`;
   const topics = Object.entries(s.topics || {}).sort((a, b) => b[1] - a[1]);
+  const moved = prev?.topics ? topics.map(([k, v]) => [k, v - (prev.topics[k] ?? 0)])
+    .sort((a, b) => b[1] - a[1]) : [];
+  $('topics-sub').textContent = `Share of ${DATA.conference} ${DATA.year} papers matching each topic.` +
+    (moved.length ? ` Largest rise since ${prev.year}: ${moved[0][0]} (${ppChange(moved[0][1])}); largest ` +
+      `fall: ${moved[moved.length - 1][0]} (${ppChange(moved[moved.length - 1][1])}).` : '');
   hbars($('topics'), topics.map(([k, v]) => {
     const pv = prev && prev.topics ? prev.topics[k] : null;
     return { label: k, value: v, ghost: pv, text: pct(v, 0),
       tip: pv != null ? `${k}: ${pct(v)} (was ${pct(pv)} in ${prev.year})` : `${k}: ${pct(v)}` };
-  }), 1);
+  }), 1, { fill: `${DATA.year}`, tick: prev ? `${prev.year}` : '' });
   const terms = $('terms');
   terms.textContent = '';
   const tt = s.top_terms || [];
@@ -1977,170 +2793,259 @@ function renderTopics() {
   }
 }
 
-/* Trends */
-const METRICS = [
-  ['papers', 'Papers', fmt, false],
-  ['unique_authors', 'Unique authors', fmt, false],
-  ['avg_authors_per_paper', 'Average authors per paper', v => v.toFixed(1), false],
-  ['median_authors_per_paper', 'Median authors per paper', v => v.toFixed(1), false],
-  ['single_author_share', 'Single-author paper share', v => pct(v, 1), true],
-  ['newcomer_share', 'Newcomer author share', v => pct(v, 0), true],
-  ['largest_component_share', 'Largest co-authorship component', v => pct(v, 0), true],
-  ['top1pct_author_slot_share', 'Slots held by top 1% of authors', v => pct(v, 1), true],
-  ['affiliation_coverage', 'Affiliation coverage', v => pct(v, 0), true],
-  ['international_share', 'Papers with authors from 2+ countries', v => pct(v, 0), true],
-  ['country_coverage', 'Author slots with a known country', v => pct(v, 0), true],
-];
-const METRIC_NOTES = {
-  newcomer_share: 'People absent from every tracked dataset of an earlier year in this scope (the earliest year has no baseline).',
-  largest_component_share: 'Share of authors inside the biggest connected co-authorship cluster.',
-  international_share: 'Among papers with at least one author whose country is known (affiliations matched to ROR).',
-};
-
-function buildTrendControls() {
-  const ms = $('trend-metric');
-  ms.textContent = '';
-  for (const [k, label] of METRICS) ms.append(el('option', { value: k, text: label }));
-  for (const t of Object.keys(INDEX[0].topics || {}))
-    ms.append(el('option', { value: `topic:${t}`, text: `Topic: ${t}` }));
-  // The 12 countries with the largest summed share across datasets.
-  const tot = new Map();
-  for (const e of INDEX) for (const [cc, v] of Object.entries(e.countries || {}))
-    tot.set(cc, (tot.get(cc) || 0) + v);
-  for (const [cc] of [...tot].sort((a, b) => b[1] - a[1]).slice(0, 12))
-    ms.append(el('option', { value: `country:${cc}`, text: `Country: ${countryName(cc)}` }));
-  const sel = $('trend-conf');
-  sel.textContent = '';
-  for (const c of new Set(INDEX.map(e => e.conference))) sel.append(el('option', { value: c, text: c }));
-}
-
-function renderTrends() {
-  const key = $('trend-metric').value;
-  let label, f, isPct, get;
-  if (key.startsWith('topic:')) {
-    const t = key.slice(6);
-    label = `Topic share: ${t}`; f = v => pct(v, 0); isPct = true;
-    get = e => (e.topics || {})[t] ?? null;
-  } else if (key.startsWith('country:')) {
-    const cc = key.slice(8);
-    label = `Share of papers with an author from ${countryName(cc)}`; f = v => pct(v, 0); isPct = true;
-    get = e => e.country_coverage >= MIN_COVERAGE ? (e.countries || {})[cc] ?? 0 : null;
-  } else {
-    [, label, f, isPct] = METRICS.find(m => m[0] === key);
-    get = e => e[key] ?? null;
-  }
-  $('trend-title').textContent = label;
-  $('trend-sub').textContent = (METRIC_NOTES[key] || 'One line per conference; hover points for values.') +
-    ` Scope: ${SCOPE_LABELS[scopeOf()]}.`;
-  const confs = [...new Set(INDEX.map(e => e.conference))];
-  const series = confs.map(c => ({
-    name: c, color: confColor(c),
-    points: byScope(scopeOf()).filter(e => e.conference === c).sort((a, b) => a.year - b.year)
-      .map(e => [e.year, get(e)]),
-  }));
-  $('trend-legend').replaceChildren(...confs.map(c =>
-    el('span', { style: { '--sw': confColor(c) }, text: c })));
-  lineChart($('trend-chart'), series, { yFmt: f, pctAxis: isPct });
-
-  const conf = $('trend-conf').value;
-  const rows = byScope(scopeOf()).filter(e => e.conference === conf).sort((a, b) => a.year - b.year);
-  topicTrends($('topic-trends'), $('topic-trends-sub'), rows, conf,
-    `${conf} ${SCOPE_LABELS[scopeOf()].toLowerCase()} papers`);
-  renderInstTrends();
-}
-
+/* Institutions over the years, on the conference page (main conference). */
 async function renderInstTrends() {
-  if (!INST_TRENDS) {
-    try { INST_TRENDS = await loadJSON('data/inst_trends.json'); }
-    catch (e) { $('it-sub').textContent = 'data/inst_trends.json missing — run python stats.py.'; return; }
-  }
-  const conf = $('trend-conf').value, scope = scopeOf();
-  const t = INST_TRENDS[scope]?.[conf];
+  let all;
+  try { all = await loadInstTrends(); }
+  catch (e) { $('it-sub').textContent = 'Institution trends unavailable: rebuild the data with python stats.py.'; return; }
+  if (mode !== 'conf') return;
+  const conf = confMode, t = all.main?.[conf];
   const host = $('it-chart');
   if (!t || !t.institutions.length) {
-    host.textContent = ''; $('it-legend').textContent = '';
-    $('it-sub').textContent = `No affiliation data for ${conf} (${SCOPE_LABELS[scope]}).`;
+    host.textContent = '';
+    dataTable(host, null);
+    $('it-sub').textContent = `No affiliation data for ${conf} yet.`;
     return;
   }
   const share = $('it-share').checked;
-  const q = $('it-q').value.trim().toLowerCase();
+  const q = fold($('it-q').value.trim());
   const n = +$('it-n').value;
-  const picked = t.institutions.filter(x => !q || x.name.toLowerCase().includes(q)).slice(0, n);
-  const cov = new Map(byScope(scope).filter(e => e.conference === conf)
-    .map(e => [String(e.year), e.affiliation_coverage]));
+  const picked = t.institutions.filter(x => !q || fold(x.name).includes(q)).slice(0, n);
+  const cov = new Map(editions(conf).map(e => [String(e.year), e.affiliation_coverage]));
   const covered = y => (cov.get(y) ?? 0) >= MIN_COVERAGE;
   const skipped = t.years.filter(y => !covered(y));
-  $('it-sub').textContent = `${conf}, ${SCOPE_LABELS[scope]}: the ${t.institutions.length} institutions ` +
-    'with most papers overall; ' + (share ? 'share of each year\'s papers' : 'papers per year') + '.' +
-    (skipped.length ? ` Left out (under ${pct(MIN_COVERAGE, 0)} of author slots have an affiliation): ` +
-      `${skipped.join(', ')}.` : '');
-  const color = i => `hsl(${(i * 360 / picked.length + 220) % 360} 65% 58%)`;
-  const series = picked.map((x, i) => ({
-    name: x.name, color: color(i),
-    points: t.years.map((y, j) => [+y, !covered(y) ? null
-      : share ? x.counts[j] / t.papers[y] : x.counts[j]]),
-  }));
-  $('it-legend').replaceChildren(...picked.map((x, i) =>
-    el('span', { style: { '--sw': color(i) },
-      text: `${x.name}${x.country ? ` (${countryName(x.country)})` : ''}` })));
-  lineChart(host, series, share ? { yFmt: v => pct(v, 1), pctAxis: true } : {});
+  $('it-sub').textContent = `Main-conference papers of the ${t.institutions.length} institutions with most ` +
+    `${conf} papers overall; ` + (share ? 'as a share of each year\'s papers' : 'papers per year') + '.' +
+    (skipped.length ? ` Left out for too little affiliation data: ${skipped.join(', ')}.` : '') +
+    (q && !picked.length ? ' No institution matches the filter.' : '');
+  lineChart(host, picked.map((x, i) => ({ name: x.name, color: seriesColor(i), dash: seriesDash(i),
+    points: t.years.map((y, j) => [+y, !covered(y) ? null : share ? x.counts[j] / t.papers[y] : x.counts[j]]) })),
+    { yFmt: share ? share1 : fmt, label: `${conf}: papers per institution` });
 }
+
+/* Search: conferences, editions, people and institutions. People come from name shards keyed by
+   the first letter of each name word (data/names/<letter>.json), loaded on demand. */
+// Same folding as stats.py: decompose, drop marks, lowercase, transliterate Ł, ø, ß, ...
+const FOLD_LETTERS = { ł: 'l', ø: 'o', đ: 'd', ß: 'ss', æ: 'ae', œ: 'oe', ı: 'i', þ: 'th', ð: 'd' };
+const fold = s => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+  .replace(/[łøđßæœıþð]/g, c => FOLD_LETTERS[c]);
+const NAME_SHARDS = new Map();
+function nameShard(token) {
+  const c = token[0];
+  const s = c >= 'a' && c <= 'z' ? c : '_';
+  if (!NAME_SHARDS.has(s)) NAME_SHARDS.set(s, loadJSON(`data/names/${s}.json`).catch(() => []));
+  return NAME_SHARDS.get(s);
+}
+let searchSeq = 0, searchItems = [], searchActive = -1;
+async function runSearch() {
+  const seq = ++searchSeq;
+  const q = fold($('search').value.trim());
+  if (q.length < 2) return showResults(null);
+  const toks = q.split(/\s+/).filter(Boolean);
+  const matches = s => { const f = fold(s); return toks.every(t => f.includes(t)); };
+  const items = [];
+  for (const c of conferences()) if (toks.every(t => fold(c).includes(t)))
+    items.push({ kind: 'Conference', label: `${c}: all editions`, meta: `${editions(c).length} editions`,
+      go: () => { location.hash = `conf:${c}`; } });
+  const eds = INDEX.filter(e => matches(`${e.conference} ${e.year} ${SCOPE_LABELS[e.scope]}`)
+    && (e.scope === 'main' || toks.some(t => fold(SCOPE_LABELS[e.scope]).includes(t))))
+    .sort((a, b) => b.year - a.year).slice(0, 6);
+  for (const e of eds) items.push({ kind: 'Edition', label: `${e.conference} ${e.year}` +
+    (e.scope === 'main' ? '' : ` ${SCOPE_LABELS[e.scope]}`), meta: `${fmt(e.papers)} papers`,
+    go: () => { location.hash = e.id; } });
+  showResults(items, true);
+  if (q.length < 3) return showResults(items);
+  const longest = toks.reduce((a, b) => b.length > a.length ? b : a);
+  const [insts, names] = await Promise.all([loadInstHist().catch(() => ({})), nameShard(longest)]);
+  if (seq !== searchSeq) return;
+  const instHits = Object.entries(insts).filter(([name]) => matches(name))
+    .map(([name, r]) => [name, r, r.venues.reduce((t, v) => t + v[4], 0)])
+    .sort((a, b) => b[2] - a[2]).slice(0, 6);
+  for (const [name, r, n] of instHits) items.push({ kind: 'Institution', label: name,
+    meta: `${placeLine(r.country, r.type)}${r.country || r.type ? ' · ' : ''}${plural(n, 'paper')}`,
+    go: trigger => openInstHistory(name, r, trigger) });
+  const people = [];
+  for (const rec of names) {  // shards are sorted by papers, most first
+    if (matches(rec[0])) people.push(rec);
+    if (people.length === 8) break;
+  }
+  for (const [name, key, n, aff] of people) items.push({ kind: 'Person', label: name,
+    meta: `${aff ? `${aff} · ` : ''}${plural(n, 'paper')}`,
+    go: async trigger => {
+      const rec = (await personShard(key))[key];
+      if (rec) openPerson(key, rec, trigger);
+    } });
+  showResults(items);
+}
+function showResults(items, pending = false) {
+  const list = $('search-list'), input = $('search');
+  searchItems = items || [];
+  searchActive = -1;
+  input.removeAttribute('aria-activedescendant');
+  if (!items) { list.hidden = true; input.setAttribute('aria-expanded', 'false'); return; }
+  list.replaceChildren(...searchItems.map((it, i) => {
+    const li = el('li', { role: 'option', id: `sr-${i}`, 'aria-selected': 'false' },
+      el('span', { class: 'kind', text: it.kind }), el('span', { text: it.label }),
+      it.meta ? el('span', { class: 'meta', text: it.meta }) : '');
+    li.addEventListener('mousedown', e => { e.preventDefault(); pickResult(i); });
+    return li;
+  }));
+  if (!searchItems.length) list.append(el('li', { class: 'empty', role: 'option', 'aria-disabled': 'true',
+    text: pending ? 'Searching…' : 'Nothing found. People are found by their first or last name.' }));
+  else if (pending) list.append(el('li', { class: 'empty', role: 'option', 'aria-disabled': 'true', text: 'Searching people and institutions…' }));
+  list.hidden = false;
+  input.setAttribute('aria-expanded', 'true');
+}
+function moveActive(d) {
+  if (!searchItems.length) return;
+  searchActive = (searchActive + d + searchItems.length) % searchItems.length;
+  [...$('search-list').children].forEach((li, i) => li.setAttribute('aria-selected', String(i === searchActive)));
+  $('search').setAttribute('aria-activedescendant', `sr-${searchActive}`);
+  $(`sr-${searchActive}`).scrollIntoView({ block: 'nearest' });
+}
+function pickResult(i) {
+  const it = searchItems[i];
+  if (!it) return;
+  showResults(null);
+  $('search').value = '';
+  it.go($('search'));
+}
+let searchTimer = 0;
+$('search').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 150); });
+$('search').addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown') { e.preventDefault(); moveActive(1); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); moveActive(-1); }
+  else if (e.key === 'Enter') { e.preventDefault(); pickResult(searchActive < 0 ? 0 : searchActive); }
+  else if (e.key === 'Escape') { e.stopPropagation(); showResults(null); }
+});
+$('search').addEventListener('blur', () => setTimeout(() => showResults(null), 120));
+$('search').addEventListener('focus', () => { if ($('search').value.trim().length >= 2) runSearch(); });
+
+/* Theme: light, dark or auto (follows the OS); stored per browser. */
+function setTheme(t) {
+  if (t === 'auto') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = t;
+  try { if (t === 'auto') localStorage.removeItem('theme'); else localStorage.setItem('theme', t); } catch {}
+  document.querySelectorAll('[data-theme-set]').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.dataset.themeSet === t)));
+}
+document.querySelectorAll('[data-theme-set]').forEach(b =>
+  b.addEventListener('click', () => setTheme(b.dataset.themeSet)));
+setTheme(document.documentElement.dataset.theme || 'auto');
+
+/* Sidebar drawer on narrow screens */
+function closeSidebar() {
+  $('sidebar').classList.remove('open');
+  $('menu-btn').setAttribute('aria-expanded', 'false');
+}
+$('menu-btn').addEventListener('click', () => {
+  const open = !$('sidebar').classList.contains('open');
+  $('sidebar').classList.toggle('open', open);
+  $('menu-btn').setAttribute('aria-expanded', String(open));
+  if (open) $('sidebar').querySelector('a')?.focus();
+});
 
 /* Wiring */
 function syncHeaderOffset() {
-  document.documentElement.style.setProperty('--hdr', `${$('hdr').offsetHeight}px`);
+  const tabs = $('tabs').hidden ? 0 : $('tabs').offsetHeight;
+  document.documentElement.style.setProperty('--hdr', `${60 + tabs}px`);
 }
-new ResizeObserver(syncHeaderOffset).observe($('hdr'));
+new ResizeObserver(syncHeaderOffset).observe($('tabs'));
 
-$('q').addEventListener('input', render);
-$('min').addEventListener('input', render);
-document.querySelectorAll('th[data-k]').forEach(th => th.addEventListener('click', () => {
-  const k = th.dataset.k;
+// Sortable headers: click, or Enter / Space when focused.
+function sortable(attr, onSort) {
+  document.querySelectorAll(`th[${attr}]`).forEach(th => {
+    th.tabIndex = 0;
+    th.setAttribute('aria-sort', 'none');
+    th.addEventListener('click', () => onSort(th.getAttribute(attr)));
+    th.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSort(th.getAttribute(attr)); }
+    });
+  });
+}
+sortable('data-k', k => {
   if (sortKey === k) sortDir *= -1;
   else { sortKey = k; sortDir = ['papers', 'first', 'awards', 'ncoauth'].includes(k) ? -1 : 1; }
   render();
-}));
-document.querySelectorAll('th[data-ik]').forEach(th => th.addEventListener('click', () => {
-  const k = th.dataset.ik;
+});
+sortable('data-ik', k => {
   if (isortKey === k) isortDir *= -1;
-  else { isortKey = k; isortDir = ['name', 'rank', 'country', 'partner'].includes(k) ? 1 : -1; }
+  else { isortKey = k; isortDir = ['name', 'rank', 'country', 'sector', 'partner'].includes(k) ? 1 : -1; }
   renderInst();
-}));
-document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => showTab(t.dataset.tab)));
-document.querySelectorAll('th[data-ak]').forEach(th => th.addEventListener('click', () => {
-  const k = th.dataset.ak;
+});
+sortable('data-ak', k => {
   if (asortKey === k) asortDir *= -1;
   else { asortKey = k; asortDir = 1; }
   renderAwardTable();
-}));
+});
+$('q').addEventListener('input', render);
+$('min').addEventListener('input', render);
+// Tabs: click, or arrow keys / Home / End between visible tabs.
+document.querySelectorAll('.tab').forEach(t => {
+  t.addEventListener('click', () => showTab(t.dataset.tab));
+  t.addEventListener('keydown', e => {
+    const tabs = [...document.querySelectorAll('.tab')].filter(x => !x.hidden);
+    const i = tabs.indexOf(t);
+    const j = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (j == null) return;
+    e.preventDefault();
+    const next = tabs[(j + tabs.length) % tabs.length];
+    next.focus();
+    showTab(next.dataset.tab);
+  });
+});
 $('aw-q').addEventListener('input', renderAwardTable);
 $('aw-cat').addEventListener('change', renderAwardTable);
 $('iq').addEventListener('input', renderInst);
 $('imin').addEventListener('input', renderInst);
-$('trend-conf').addEventListener('change', renderTrends);
-$('trend-metric').addEventListener('change', renderTrends);
 for (const id of ['it-q', 'it-n', 'it-share'])
   $(id).addEventListener(id === 'it-q' ? 'input' : 'change', renderInstTrends);
 $('net-n').addEventListener('change', renderNetwork);
 $('net-min').addEventListener('input', renderNetwork);
 $('pt-q').addEventListener('input', renderPairTrends);
 $('pt-n').addEventListener('change', renderPairTrends);
+for (const id of ['cmp-metric', 'cmp-scope', 'cmp-from']) $(id).addEventListener('change', renderCompare);
+$('geo-conf').addEventListener('change', () =>
+  countryChart($('geo-conf').value, $('geo-chart'), $('geo-take'), $('geo-sub')));
+$('sector-conf').addEventListener('change', () =>
+  sectorChart($('sector-conf').value, $('sector-chart'), $('sector-take'), $('sector-sub')));
+$('conf-metric').addEventListener('change', renderConfMetric);
 $('p-close').addEventListener('click', closePanel);
 $('backdrop').addEventListener('click', closePanel);
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closePanel(); });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  closePanel();
+  closeSidebar();
+});
+// Keep Tab focus inside the open dialog.
+$('panel').addEventListener('keydown', e => {
+  if (e.key !== 'Tab') return;
+  const f = [...$('panel').querySelectorAll('a[href], button, input, select, summary, [tabindex="0"]')]
+    .filter(n => n.offsetParent !== null);
+  if (!f.length) return;
+  const first = f[0], last = f[f.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
+
+/* Routes: "" home, "#conf:<name>" conference, "#<dataset id>[/<tab>]" edition. */
 function route() {
   const h = decodeURIComponent(location.hash.slice(1));
   if (h.startsWith('conf:')) {
     const c = h.slice(5);
-    if (INDEX.some(e => e.conference === c)) { selectConference(c); return true; }
-  } else if (INDEX.some(e => e.id === h) && (h !== currentId || confMode)) {
-    selectVolume(h, false);
+    if (!conferences().includes(c)) return false;
+    selectConference(c);
     return true;
   }
-  return false;
+  const [id, tab] = h.split('/');
+  if (!INDEX.some(e => e.id === id)) return false;
+  selectVolume(id, VIEWS.includes(tab) ? tab : 'overview');
+  return true;
 }
-window.addEventListener('hashchange', route);
-$('conf-metric').addEventListener('change', renderConfMetric);
+window.addEventListener('hashchange', () => {
+  navigated = true;
+  if (!route()) renderHome();
+});
 
 init();
 </script>

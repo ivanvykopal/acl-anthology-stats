@@ -23,6 +23,7 @@ import http.client
 import json
 import re
 import sys
+import unicodedata
 from collections import Counter
 from pathlib import Path
 from xml.etree.ElementTree import Element  # defusedxml returns stdlib Elements
@@ -46,7 +47,7 @@ VOLUMES = {
 XML_DIR = Path("xml")
 OUT_DIR = Path("data")
 # Bump when the per-volume JSON layout changes so cached outputs are rebuilt.
-SCHEMA = 9
+SCHEMA = 10
 
 # Research-topic lexicon: share of papers whose title or abstract matches.
 TOPICS = {
@@ -492,11 +493,12 @@ def aggregate(out_id: str, conference: str, year: int, scope: str, title: str,
                 id_slots += 1
             hit = ror.match(aff) if aff else None
             if hit:
-                inst_name, cc = hit
+                inst_name, cc, kind = hit
                 aff_slots += 1
                 rec["affiliations"][inst_name] += 1
                 slot = inst.setdefault(inst_name, {"papers": set(), "first": set(),
-                                                   "authors": set(), "country": cc})
+                                                   "authors": set(), "country": cc,
+                                                   "kind": kind})
                 slot["papers"].add(idx)
                 slot["authors"].add(key)
                 if i == 0:
@@ -525,6 +527,22 @@ def aggregate(out_id: str, conference: str, year: int, scope: str, title: str,
     counts = sorted((len(r["papers"]) for r in per_author.values()), reverse=True)
     top1 = max(1, len(counts) // 100)
     inst_sorted = sorted(inst.items(), key=lambda kv: (-len(kv[1]["papers"]), kv[0]))
+    # Sector mix over papers with at least one ROR-matched (typed) institution, and
+    # concentration: papers involving one of the 10 institutions with most papers.
+    top10 = {name for name, _ in inst_sorted[:10]}
+    typed = industry = industry_only = academia_only = with_inst = in_top10 = 0
+    for p in papers:
+        names = p.get("inst", ())
+        if not names:
+            continue
+        with_inst += 1
+        in_top10 += any(n in top10 for n in names)
+        kinds = {inst[n]["kind"] for n in names} - {None}
+        if kinds:
+            typed += 1
+            industry += "company" in kinds
+            industry_only += kinds == {"company"}
+            academia_only += kinds == {"education"}
     # Papers reference institutions by index into the "institutions" list.
     inst_idx = {name: i for i, (name, _) in enumerate(inst_sorted)}
     for p in papers:
@@ -560,8 +578,8 @@ def aggregate(out_id: str, conference: str, year: int, scope: str, title: str,
                 per_author.items(), key=lambda kv: (-len(kv[1]["papers"]), kv[0]))
         ],
         "institutions": [
-            {"name": name, "country": slot["country"], "papers": len(slot["papers"]),
-             "first_author_papers": len(slot["first"]),
+            {"name": name, "country": slot["country"], "type": slot["kind"],
+             "papers": len(slot["papers"]), "first_author_papers": len(slot["first"]),
              "authors": len(slot["authors"])}
             for name, slot in inst_sorted
         ],
@@ -581,6 +599,13 @@ def aggregate(out_id: str, conference: str, year: int, scope: str, title: str,
             "papers_with_country": with_country,
             "international_share": round(international / with_country, 4) if with_country else None,
             "country_dist": dict(country_papers.most_common()),
+            "n_institutions": len(inst),
+            "n_countries": len(country_papers),
+            "top10_inst_share": round(in_top10 / with_inst, 4) if with_inst else None,
+            "papers_with_sector": typed,
+            "industry_share": round(industry / typed, 4) if typed else None,
+            "industry_only_share": round(industry_only / typed, 4) if typed else None,
+            "academia_only_share": round(academia_only / typed, 4) if typed else None,
             "shared_name_records": sum(1 for r in per_author.values()
                                        if keys_per_name[r["name"]] > 1),
             "top1pct_author_slot_share": round(sum(counts[:top1]) / author_slots, 4),
@@ -616,12 +641,22 @@ def _index_entry(data: dict) -> dict:
                       for cc, n in list(s["country_dist"].items())[:25]},
         "largest_component_share": s["largest_component_share"],
         "top1pct_author_slot_share": s["top1pct_author_slot_share"],
+        "n_institutions": s["n_institutions"],
+        "n_countries": s["n_countries"],
+        "top10_inst_share": s["top10_inst_share"],
+        "industry_share": s["industry_share"],
+        "industry_only_share": s["industry_only_share"],
+        "academia_only_share": s["academia_only_share"],
         "topics": s["topics"],
         "award_papers": s["award_papers"],
         "award_dist": s["award_dist"],
         # Workshop volumes have one track per workshop; keep the index small.
         **({"track_dist": s["track_dist"]} if data["scope"] != "workshops" else {}),
     }
+
+
+FOLD_LETTERS = str.maketrans({"ł": "l", "ø": "o", "đ": "d", "ß": "ss", "æ": "ae", "œ": "oe",
+                              "ı": "i", "þ": "th", "ð": "d"})
 
 
 def _shard(key: str) -> str:
@@ -633,14 +668,24 @@ def build_cross(entries: list[dict], out_dir: Path) -> None:
     """Cross-volume outputs, from the per-dataset JSONs.
 
     - newcomer_share on each index entry: share of its people absent from every
-      earlier-year dataset of the same scope (earliest year: None).
+      earlier-year dataset of the same scope (earliest year: None);
+      newcomer_first_author_share: share of its papers whose first author is such a newcomer;
+      returning_share: share of the previous edition's people (same conference and scope)
+      who are in this one (first edition: None).
     - data/people/<shard>.json: per-person history across tracked events, from
       the main/Findings/workshops datasets (positions: first, last, other; and
       awarded papers).
     - data/inst_trends.json: per scope and conference, papers per year for the
       40 institutions and the 40 institution pairs with the most papers overall.
+    - data/institutions.json: every ROR-matched institution with its country, sector and
+      papers / first-authored papers per main, Findings and workshops dataset.
+    - data/names/<letter>.json: name search index, [name, key, papers, latest affiliation]
+      per person, filed under the initial of every word of the accent-folded name and
+      sorted by papers (most first).
     """
     keys: dict[str, set[str]] = {}
+    firsts: dict[str, list[str]] = {}  # dataset id -> first-author key per paper
+    inst_hist: dict[str, dict] = {}  # ROR-matched institution -> per-dataset papers
     people: dict[str, dict] = {}
     inst_years: dict[tuple[str, str], dict[str, dict]] = {}
     pair_years: dict[tuple[str, str], dict[tuple[str, str], Counter]] = {}
@@ -650,6 +695,7 @@ def build_cross(entries: list[dict], out_dir: Path) -> None:
         except (OSError, json.JSONDecodeError) as exc:
             raise RuntimeError(f"dataset {e['id']} not built or unreadable: {exc}") from exc
         keys[e["id"]] = {a["key"] for a in d["authors"]}
+        firsts[e["id"]] = [p["authors"][0] for p in d["papers"] if p["authors"]]
         bucket = inst_years.setdefault((e["scope"], e["conference"]), {})
         for x in d["institutions"]:
             rec = bucket.setdefault(x["name"], {"country": x.get("country"), "papers": {}})
@@ -663,6 +709,13 @@ def build_cross(entries: list[dict], out_dir: Path) -> None:
                     pbucket.setdefault((a, b), Counter())[str(e["year"])] += 1
         if e["scope"] == "all":
             continue
+        for x in d["institutions"]:
+            if x.get("type") is None:  # unmatched raw strings: too noisy to track over time
+                continue
+            rec = inst_hist.setdefault(x["name"], {"country": x["country"], "type": x["type"],
+                                                   "venues": []})
+            rec["venues"].append([e["event"], e["year"], e["conference"], e["scope"],
+                                  x["papers"], x["first_author_papers"]])
         last = Counter(p["authors"][-1] for p in d["papers"] if len(p["authors"]) > 1)
         awarded = Counter(k for p in d["papers"] if p.get("award") for k in p["authors"])
         for a in d["authors"]:
@@ -678,12 +731,19 @@ def build_cross(entries: list[dict], out_dir: Path) -> None:
         group = [e for e in entries if e["scope"] == scope]
         first_year = min((e["year"] for e in group), default=0)
         for e in group:
+            prev = max((o for o in group if o["conference"] == e["conference"]
+                        and o["year"] < e["year"]), key=lambda o: o["year"], default=None)
+            e["returning_share"] = (round(len(keys[prev["id"]] & keys[e["id"]])
+                                          / len(keys[prev["id"]]), 4) if prev else None)
             if e["year"] == first_year:
-                e["newcomer_share"] = None
+                e["newcomer_share"] = e["newcomer_first_author_share"] = None
                 continue
             seen = set().union(*(keys[o["id"]] for o in group if o["year"] < e["year"]))
             cur = keys[e["id"]]
             e["newcomer_share"] = round(len(cur - seen) / len(cur), 4)
+            fa = firsts[e["id"]]
+            e["newcomer_first_author_share"] = (
+                round(sum(k not in seen for k in fa) / len(fa), 4) if fa else None)
 
     pdir = out_dir / "people"
     pdir.mkdir(exist_ok=True)
@@ -697,6 +757,24 @@ def build_cross(entries: list[dict], out_dir: Path) -> None:
     for s, data in shards.items():
         (pdir / f"{s}.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     print(f"people: {len(people)} persons in {len(shards)} shards")
+
+    ndir = out_dir / "names"
+    ndir.mkdir(exist_ok=True)
+    for old in ndir.glob("*.json"):
+        old.unlink()
+    names: dict[str, list] = {}
+    for key, p in people.items():
+        row = [p["name"], key, sum(v[4] for v in p["venues"]), p["aff"][0] if p["aff"] else ""]
+        # Same folding as the page's search: decompose, drop combining marks, lowercase,
+        # transliterate letters without a decomposition (Ł, ø, ß, ...).
+        folded = "".join(c for c in unicodedata.normalize("NFKD", p["name"])
+                         if not unicodedata.combining(c)).lower().translate(FOLD_LETTERS)
+        for s in {_shard(w) for w in re.findall(r"\w+", folded) or ["_"]}:
+            names.setdefault(s, []).append(row)
+    for s, rows in names.items():
+        rows.sort(key=lambda r: (-r[2], r[0]))
+        (ndir / f"{s}.json").write_text(json.dumps(rows, ensure_ascii=False, separators=(",", ":")),
+                                        encoding="utf-8")
 
     totals = {(e["scope"], e["conference"], str(e["year"])): e["papers"] for e in entries}
     trends: dict[str, dict] = {}
@@ -715,6 +793,11 @@ def build_cross(entries: list[dict], out_dir: Path) -> None:
         }
     (out_dir / "inst_trends.json").write_text(json.dumps(trends, ensure_ascii=False),
                                               encoding="utf-8")
+    for rec in inst_hist.values():
+        rec["venues"].sort(key=lambda v: (v[1], v[2], SCOPES.index(v[3])))
+    (out_dir / "institutions.json").write_text(
+        json.dumps(inst_hist, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    print(f"institutions: {len(inst_hist)} ROR-matched")
 
 
 def main() -> None:
