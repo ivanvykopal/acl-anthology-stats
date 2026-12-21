@@ -84,6 +84,7 @@
   .card .label { color:var(--muted); font-size:.78rem; display:block; }
   .card b { display:block; font-size:1.5rem; font-variant-numeric:tabular-nums;
     letter-spacing:-.01em; }
+  .card.link { cursor:pointer; } .card.link:hover, .card.link:focus-visible { border-color:var(--accent); }
   .delta { font-size:.75rem; font-weight:600; font-variant-numeric:tabular-nums; }
   .delta.up { color:var(--pos); } .delta.down { color:var(--neg); }
   .delta.flat { color:var(--muted); font-weight:400; }
@@ -231,6 +232,7 @@
         <button class="tab" data-tab="authors">Authors</button>
         <button class="tab" data-tab="inst">Institutions</button>
         <button class="tab" data-tab="collab">Collaboration</button>
+        <button class="tab" data-tab="awards" id="tab-awards">Awards</button>
         <button class="tab" data-tab="topics">Topics</button>
         <button class="tab" data-tab="trends">Trends</button>
       </div>
@@ -276,6 +278,7 @@
           <th data-k="name">Name</th>
           <th class="num" data-k="papers">Papers</th>
           <th class="num" data-k="first">1st-author</th>
+          <th class="num" data-k="awards" title="Papers in this volume with an Anthology award tag">Awards</th>
           <th class="num" data-k="ncoauth">Co-authors</th>
         </tr></thead>
         <tbody id="rows"></tbody>
@@ -307,12 +310,12 @@
           <th class="num" data-ik="papers">Papers</th>
           <th class="num" data-ik="share">% of papers</th>
           <th class="num" data-ik="first">1st-author</th>
+          <th class="num" data-ik="awards" title="Papers with an Anthology award tag">Awards</th>
           <th class="num" data-ik="lead">Lead %</th>
           <th class="num" data-ik="last">Last-author</th>
           <th class="num" data-ik="solo">Single-inst.</th>
           <th data-ik="partner">Top partner</th>
           <th class="num" data-ik="conc" title="Share of joint-paper links that go to its 3 most frequent partners">Top-3 partner share</th>
-          <th class="num" data-ik="awards">Awards</th>
           <th class="num" data-ik="authors">Authors</th>
         </tr></thead>
         <tbody id="irows"></tbody>
@@ -363,18 +366,62 @@
           <div id="atrios"></div>
         </div>
       </div>
-      <div class="grid2" id="awards-box">
+    </section>
+
+    <section id="view-awards" hidden>
+      <div class="note" id="aw-note"></div>
+      <div class="grid2">
         <div class="panel-box">
+          <h2>Awards by category</h2>
+          <p class="sub">Anthology award names grouped by kind; value = awards (a paper can hold several).</p>
+          <div id="aw-cats"></div>
+        </div>
+        <div class="panel-box" id="aw-inst-box">
           <h2>Awards by institution</h2>
-          <p class="sub" id="aw-inst-sub"></p>
+          <p class="sub">Institutions on awarded papers; value = awarded · award rate of its papers.
+            Small counts: read rates with care.</p>
           <div id="aw-inst"></div>
         </div>
-        <div class="panel-box">
+        <div class="panel-box" id="aw-pairs-box">
           <h2>Awarded collaborations</h2>
           <p class="sub">Institution pairs on award-winning papers; value = awarded / joint papers.</p>
           <div id="aw-pairs"></div>
         </div>
       </div>
+      <div class="grid2">
+        <div class="panel-box">
+          <h2>Award rate by paper type</h2>
+          <p class="sub">Share of papers of each type with an award; value = awarded / papers · rate.</p>
+          <div id="aw-rate-type"></div>
+        </div>
+        <div class="panel-box">
+          <h2>Award rate by topic</h2>
+          <p class="sub">Share of papers matching each topic lexicon with an award.</p>
+          <div id="aw-rate-topic"></div>
+        </div>
+        <div class="panel-box" id="aw-rate-country-box">
+          <h2>Award rate by country</h2>
+          <p class="sub">Papers with an author from the country (ROR-matched affiliations) with an award.</p>
+          <div id="aw-rate-country"></div>
+        </div>
+      </div>
+      <h2>Awarded papers</h2>
+      <div class="controls">
+        <input type="search" id="aw-q" placeholder="Filter by title, author or institution…">
+        <label>Category <select id="aw-cat"></select></label>
+        <span class="count" id="aw-count"></span>
+      </div>
+      <div class="table-wrap"><table>
+        <thead><tr>
+          <th data-ak="title">Paper</th>
+          <th data-ak="award">Award</th>
+          <th data-ak="cat">Category</th>
+          <th data-ak="track">Type</th>
+          <th data-ak="authorNames">Authors</th>
+          <th data-ak="instNames">Institutions</th>
+        </tr></thead>
+        <tbody id="aw-rows"></tbody>
+      </table></div>
     </section>
 
     <section id="view-topics" hidden>
@@ -444,6 +491,13 @@
         <div class="table-wrap" style="margin-top:.8rem"><table id="conf-tracks-table"></table></div>
       </div>
       <div class="panel-box">
+        <h2>Awards by year</h2>
+        <p class="sub" id="conf-awards-sub"></p>
+        <div class="legend" id="conf-awards-legend"></div>
+        <div id="conf-awards-chart"></div>
+        <div class="table-wrap" style="margin-top:.8rem"><table id="conf-awards-table"></table></div>
+      </div>
+      <div class="panel-box">
         <h2 id="conf-metric-h"></h2>
         <p class="sub">Main conference over the years, with Findings and workshops where available.</p>
         <div class="controls"><label>Metric <select id="conf-metric"></select></label></div>
@@ -504,6 +558,8 @@
 let INDEX = [], DATA = null, currentId = null, activeTab = 'overview';
 let authorsView = [], sortKey = null, sortDir = 1, lastFocus = null;
 let instView = [], isortKey = null, isortDir = 1;
+let awardView = [], asortKey = null, asortDir = 1;
+const VIEWS = ['overview', 'authors', 'inst', 'collab', 'awards', 'topics', 'trends'];
 let PAIRS = [], INST_MULTI = 0, INST_WITH = 0;  // institution pairs of the current dataset
 let INST_STATS = null;  // instCollab() result for the current dataset (coverage counts)
 let AUTHORS = new Map();  // person key (Anthology ID or name slug) -> author record
@@ -537,6 +593,12 @@ const TRACK_LABELS = { long: 'Long', main: 'Main', short: 'Short', findings: 'Fi
   demo: 'Demos', demos: 'Demos', srw: 'Student RW', industry: 'Industry',
   tutorials: 'Tutorials', tutorial: 'Tutorials', 1: 'Single track',
   'shared-task': 'Shared tasks' };
+const AWARD_LABELS = { best: 'Best paper', outstanding: 'Outstanding paper',
+  area: 'Area chair / SAC', honorable: 'Honorable mention', theme: 'Theme',
+  resource: 'Resource', social_impact: 'Social impact', demo: 'Demo', student: 'Student',
+  test_of_time: 'Test of time', other: 'Other' };
+const awardBadge = aw => el('span', { class: 'badge award', text: `🏆 ${aw.name}`,
+  title: AWARD_LABELS[aw.cat] || aw.cat });
 
 function el(tag, attrs = {}, ...kids) {
   const ns = ['svg', 'g', 'rect', 'line', 'path', 'text', 'circle', 'title'].includes(tag);
@@ -766,8 +828,7 @@ function selectConference(conf) {
   confMode = conf;
   buildNav();
   closePanel();
-  for (const v of ['overview', 'authors', 'inst', 'collab', 'topics', 'trends'])
-    $(`view-${v}`).hidden = true;
+  for (const v of VIEWS) $(`view-${v}`).hidden = true;
   $('view-conf').hidden = false;
   document.querySelector('.tabs').hidden = true;
   document.querySelectorAll('main .error').forEach(e => e.remove());
@@ -852,27 +913,72 @@ function selectConference(conf) {
   })));
   heat.append(tb);
   renderConfTracks(main);
+  renderConfAwards(conf, main);
 }
 
 /* Main-conference papers per accepted track (Anthology volume) and year */
 function renderConfTracks(main) {
-  const label = t => TRACK_LABELS[t] || t;
   // demo/demos etc. share a label; merge them so a track reads as one row.
-  const dist = r => {
+  stackedYears('conf-tracks', main, r => {
     const m = {};
-    for (const [k, v] of Object.entries(r.track_dist || {})) m[label(k)] = (m[label(k)] || 0) + v;
+    for (const [k, v] of Object.entries(r.track_dist || {})) {
+      const l = TRACK_LABELS[k] || k;
+      m[l] = (m[l] || 0) + v;
+    }
     return m;
+  }, { head: 'Type',
+    tip: (r, k, v) => `${r.conference} ${r.year} ${k}: ${fmt(v)} (${pct(v / r.papers)})`,
+    cellTitle: (r, v) => pct(v / r.papers) });
+}
+
+/* Main-conference awards per category and year; years without award tags read as no data. */
+function renderConfAwards(conf, main) {
+  const tagged = main.filter(r => r.award_papers);
+  const sub = $('conf-awards-sub');
+  if (!tagged.length) {
+    sub.textContent = `The ACL Anthology has no award tags for any ${conf} edition.`;
+    for (const id of ['conf-awards-legend', 'conf-awards-chart', 'conf-awards-table'])
+      $(id).textContent = '';
+    return;
+  }
+  // Runs of consecutive editions without award tags, e.g. "1979–1994, 1996".
+  const runs = [];
+  main.forEach((r, i) => {
+    if (r.award_papers) return;
+    const last = runs[runs.length - 1];
+    if (last && last.end === i - 1) { last.end = i; last.to = r.year; } else runs.push({ end: i, from: r.year, to: r.year });
+  });
+  const missing = runs.map(x => x.from === x.to ? `${x.from}` : `${x.from}–${x.to}`).join(', ');
+  sub.textContent = 'Main-conference awards per category (a paper can hold several), from Anthology ' +
+    'award tags.' + (missing ? ` Shaded years have no award data in the Anthology: ${missing}.` : '');
+  stackedYears('conf-awards', main, r => {
+    if (!r.award_papers) return null;
+    const m = {};
+    for (const [c, v] of Object.entries(r.award_dist || {})) m[AWARD_LABELS[c] || c] = v;
+    return m;
+  }, { head: 'Category',
+    tip: (r, k, v) => `${r.conference} ${r.year} ${k}: ${v} award${v === 1 ? '' : 's'}`,
+    cellTitle: (r, v) => `${v} of ${r.award_papers} awarded papers` });
+}
+
+/* Stacked bars per year plus a key × year table, into #<id>-legend, -chart, -table.
+   dist(r) -> {key: count}, or null when the year has no data (shaded band, "—" cells). */
+function stackedYears(id, main, dist, { head, tip, cellTitle }) {
+  const D = main.map(dist);
+  const keys = [...new Set(D.flatMap(d => Object.keys(d || {})))];
+  const total = new Map(keys.map(k => [k, D.reduce((s, d) => s + (d?.[k] || 0), 0)]));
+  keys.sort((a, b) => total.get(b) - total.get(a));
+  // Past the six theme colors, reuse them lightened so neighbours stay distinct.
+  const color = k => {
+    const i = keys.indexOf(k), c = `var(${CONF_COLORS[i % CONF_COLORS.length]})`;
+    return i < CONF_COLORS.length ? c : `color-mix(in srgb, ${c} 50%, var(--bg))`;
   };
-  const tracks = [...new Set(main.flatMap(r => Object.keys(dist(r))))];
-  const total = new Map(tracks.map(t => [t, main.reduce((s, r) => s + (dist(r)[t] || 0), 0)]));
-  tracks.sort((a, b) => total.get(b) - total.get(a));
-  const color = t => `var(${CONF_COLORS[tracks.indexOf(t) % CONF_COLORS.length]})`;
-  $('conf-tracks-legend').replaceChildren(...tracks.map(t =>
-    el('span', { style: { '--sw': color(t) }, text: label(t) })));
-  const host = $('conf-tracks-chart');
+  $(`${id}-legend`).replaceChildren(...keys.map(k =>
+    el('span', { style: { '--sw': color(k) }, text: k })));
+  const host = $(`${id}-chart`);
   host.textContent = '';
   const W = 900, H = 300, L = 54, R = 16, T = 12, B = 28, iw = W - L - R, ih = H - T - B;
-  const maxV = Math.max(...main.map(r => r.papers), 1);
+  const maxV = Math.max(...D.map(d => Object.values(d || {}).reduce((s, v) => s + v, 0)), 1);
   const ticks = niceTicks(maxV), top = ticks[ticks.length - 1];
   const y = v => T + ih - v / top * ih;
   const svg = el('svg', { class: 'chart', viewBox: `0 0 ${W} ${H}`, role: 'img' });
@@ -882,13 +988,19 @@ function renderConfTracks(main) {
   const bw = iw / main.length, w = Math.min(bw * 0.7, 70);
   main.forEach((r, i) => {
     const x = L + i * bw + (bw - w) / 2;
+    if (!D[i]) {
+      const band = el('rect', { x: L + i * bw, y: T, width: bw, height: ih,
+        style: { fill: 'var(--border)', opacity: 0.35 } });
+      attachTip(band, `${r.conference} ${r.year}: no data`);
+      svg.append(band);
+    }
     let acc = 0;
-    for (const t of tracks) {
-      const v = dist(r)[t] || 0;
+    for (const k of keys) {
+      const v = D[i]?.[k] || 0;
       if (!v) continue;
       const rect = el('rect', { class: 'bar', x, y: y(acc + v), width: w,
-        height: y(acc) - y(acc + v), style: { fill: color(t) } });
-      attachTip(rect, `${r.conference} ${r.year} ${label(t)}: ${fmt(v)} (${pct(v / r.papers)})`);
+        height: y(acc) - y(acc + v), style: { fill: color(k) } });
+      attachTip(rect, tip(r, k, v));
       svg.append(rect);
       acc += v;
     }
@@ -896,13 +1008,13 @@ function renderConfTracks(main) {
       svg.append(el('text', { x: x + w / 2, y: H - 8, 'text-anchor': 'middle', text: r.year }));
   });
   host.append(svg);
-  const tbl = $('conf-tracks-table');
-  tbl.replaceChildren(el('thead', {}, el('tr', {}, el('th', { text: 'Type' }),
+  $(`${id}-table`).replaceChildren(el('thead', {}, el('tr', {}, el('th', { text: head }),
     ...main.map(r => el('th', { class: 'num', text: r.year })))),
-    el('tbody', {}, ...tracks.map(t => el('tr', {}, el('td', { text: label(t) }),
-      ...main.map(r => {
-        const v = dist(r)[t];
-        return el('td', { class: 'num', title: v ? pct(v / r.papers) : '', text: v ? fmt(v) : '—' });
+    el('tbody', {}, ...keys.map(k => el('tr', {}, el('td', { text: k }),
+      ...main.map((r, i) => {
+        const v = D[i]?.[k];
+        return el('td', { class: 'num', title: v ? cellTitle(r, v) : D[i] ? '' : 'No data',
+          text: v ? fmt(v) : '—' });
       })))));
 }
 
@@ -996,8 +1108,11 @@ async function selectVolume(id, push = true) {
   confMode = null;
   document.querySelector('.tabs').hidden = false;
   $('view-conf').hidden = true;
-  for (const v of ['overview', 'authors', 'inst', 'collab', 'topics', 'trends'])
-    $(`view-${v}`).hidden = activeTab !== v;
+  // No award tags in the Anthology for this volume: no Awards tab.
+  $('tab-awards').hidden = !DATA.stats.award_papers;
+  if ($('tab-awards').hidden && activeTab === 'awards') activeTab = 'overview';
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x.dataset.tab === activeTab));
+  for (const v of VIEWS) $(`view-${v}`).hidden = activeTab !== v;
   if (push && location.hash !== '#' + id) location.hash = id;
   buildNav();
   buildScopes();
@@ -1006,9 +1121,11 @@ async function selectVolume(id, push = true) {
   $('title').textContent = DATA.title;
   $('src').textContent = `Source: ACL Anthology XML (${DATA.id})`;
   AUTHORS = new Map(DATA.authors.map(a => [a.key, a]));
+  const awardedBy = new Map();
+  for (const p of DATA.papers) if (p.award) for (const k of p.authors) inc(awardedBy, k);
   authorsView = DATA.authors.map((a, i) => ({
     rank: i + 1, name: a.name, papers: a.papers.length, first: a.first_author.length,
-    ncoauth: a.coauthors.size, raw: a,
+    awards: awardedBy.get(a.key) || 0, ncoauth: a.coauthors.size, raw: a,
     search: `${a.name} ${a.affiliations.join(' ')} ${a.id || ''}`.toLowerCase(),
   }));
   const n = DATA.stats.papers;
@@ -1038,7 +1155,15 @@ function renderActiveTab() {
   if (renderedTabs.has(activeTab)) return;
   renderedTabs.add(activeTab);
   ({ overview: renderOverview, authors: render, inst: renderInst, collab: renderCollab,
-     topics: renderTopics, trends: renderTrends })[activeTab]();
+     awards: renderAwards, topics: renderTopics, trends: renderTrends })[activeTab]();
+}
+
+function showTab(name) {
+  activeTab = name;
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x.dataset.tab === name));
+  for (const v of VIEWS) $(`view-${v}`).hidden = activeTab !== v;
+  if (activeTab === 'trends' && !renderedTabs.has('trends') && DATA) $('trend-conf').value = DATA.conference;
+  if (DATA) renderActiveTab();
 }
 
 /* Overview */
@@ -1053,7 +1178,7 @@ function renderOverview() {
     ['Avg authors / paper', s.avg_authors_per_paper, prev && prev.avg_authors_per_paper, v => v.toFixed(2)],
     ['Single-author papers', s.single_author_papers, null, fmt],
     ['Newcomer authors', me.newcomer_share, prev && prev.newcomer_share, v => pct(v, 0)],
-    ['Award papers', s.award_papers, null, fmt],
+    ['Award papers', s.award_papers, null, v => v ? fmt(v) : 'no award data'],
   ];
   for (const [label, v, pv, f] of items) {
     if (v == null) continue;
@@ -1067,6 +1192,16 @@ function renderOverview() {
     }
     if (label === 'Newcomer authors') card.title =
       'Authors not seen in any tracked volume from an earlier year';
+    if (label === 'Award papers') {
+      card.title = v ? 'Open the Awards tab' : 'The Anthology has no award tags for this volume';
+      if (v) {
+        card.classList.add('link');
+        card.tabIndex = 0;
+        card.setAttribute('role', 'link');
+        card.addEventListener('click', () => showTab('awards'));
+        card.addEventListener('keydown', e => { if (e.key === 'Enter') showTab('awards'); });
+      }
+    }
     cards.append(card);
   }
 
@@ -1164,7 +1299,7 @@ function render() {
   $('count').textContent = `${fmt(rows.length)} authors` + shownNote(rows.length);
   const tbody = $('rows');
   tbody.textContent = '';
-  if (!rows.length) return emptyRow(tbody, 5, 'No authors match.');
+  if (!rows.length) return emptyRow(tbody, 6, 'No authors match.');
   const maxP = authorsView[0] ? authorsView[0].papers : 1;
   for (const a of rows.slice(0, MAX_ROWS)) {
     const btn = el('button', { class: 'name-btn', text: a.name });
@@ -1188,6 +1323,7 @@ function render() {
       el('td', { class: 'num' }, String(a.papers),
         el('span', { class: 'inline-bar', style: { width: `${a.papers / maxP * 60}px` } })),
       el('td', { class: 'num', text: a.first }),
+      el('td', { class: 'num', text: a.awards || '' }),
       el('td', { class: 'num', text: a.ncoauth })));
   }
 }
@@ -1220,7 +1356,7 @@ function openPanel(a, trigger) {
       el('a', { href: p.url, target: '_blank', rel: 'noopener', text: p.title }));
     if (p.track) div.append(el('span', { class: 'badge', text: TRACK_LABELS[p.track] || p.track }));
     if (firstSet.has(i)) div.append(el('span', { class: 'badge', text: '1st author' }));
-    for (const aw of p.award || []) div.append(el('span', { class: 'badge award', text: `🏆 ${aw}` }));
+    for (const aw of p.award || []) div.append(awardBadge(aw));
     const others = p.authors.filter(k => k !== a.key).map(k => AUTHORS.get(k)?.name ?? k);
     if (others.length) div.append(el('span', { class: 'co', text: 'with ' + others.join(', ') }));
     pubs.append(div);
@@ -1264,9 +1400,10 @@ async function renderHistory(a) {
   }
   if (!$('panel').classList.contains('open') || $('p-name').textContent !== a.name) return;
   if (!p) { host.replaceChildren(el('span', { class: 'muted', text: 'No history.' })); return; }
-  const V = p.venues.map(([event, year, conf, scope, n, first, last]) =>
-    ({ event, year, conf, scope, n, first, last }));
+  const V = p.venues.map(([event, year, conf, scope, n, first, last, aw = 0]) =>
+    ({ event, year, conf, scope, n, first, last, aw }));
   const total = V.reduce((t, v) => t + v.n, 0);
+  const awarded = V.reduce((t, v) => t + v.aw, 0);
   const first = V.reduce((t, v) => t + v.first, 0), last = V.reduce((t, v) => t + v.last, 0);
   const years = [...new Set(V.map(v => v.year))].sort();
   const perYear = new Map();
@@ -1274,7 +1411,8 @@ async function renderHistory(a) {
   host.textContent = '';
   host.append(el('p', { class: 'muted', style: { margin: '0 0 .4rem' },
     text: `${total} papers across ${new Set(V.map(v => v.event)).size} events, ` +
-      `${years[0]}–${years[years.length - 1]}` }));
+      `${years[0]}–${years[years.length - 1]}` +
+      (awarded ? ` · 🏆 ${awarded} awarded paper${awarded === 1 ? '' : 's'}` : '') }));
   // Author position mix: first / middle / last (solo papers count as first).
   const mid = Math.max(total - first - last, 0);
   const stack = el('div', { class: 'stack' });
@@ -1295,7 +1433,7 @@ async function renderHistory(a) {
   for (let y = y0; y <= y1; y++) cols.push([String(y), perYear.get(y) || 0]);
   columnChart(chart, cols, { tipFmt: (l, v) => `${l}: ${v} paper${v === 1 ? '' : 's'}` });
   const tbl = el('table', { style: { marginTop: '.5rem' } },
-    el('thead', {}, el('tr', {}, ...['Year', 'Venue', 'Papers', '1st', 'Last']
+    el('thead', {}, el('tr', {}, ...['Year', 'Venue', 'Papers', '1st', 'Last', '🏆']
       .map((h, i) => el('th', { class: i > 1 ? 'num' : '', text: h, style: { position: 'static' } })))));
   const body = el('tbody');
   for (const v of [...V].reverse()) {
@@ -1304,7 +1442,8 @@ async function renderHistory(a) {
     link.addEventListener('click', closePanel);
     body.append(el('tr', {}, el('td', { text: v.year }), el('td', {}, link),
       el('td', { class: 'num', text: v.n }), el('td', { class: 'num', text: v.first }),
-      el('td', { class: 'num', text: v.last })));
+      el('td', { class: 'num', text: v.last }),
+      el('td', { class: 'num', title: v.aw ? 'Awarded papers' : '', text: v.aw || '' })));
   }
   tbl.append(body);
   host.append(tbl);
@@ -1425,7 +1564,7 @@ function openInstPanel(x, trigger) {
     if (p.track) div.append(el('span', { class: 'badge', text: TRACK_LABELS[p.track] || p.track }));
     if (p.first_inst === x.idx) div.append(el('span', { class: 'badge', text: '1st author' }));
     if (p.last_inst === x.idx) div.append(el('span', { class: 'badge', text: 'last author' }));
-    for (const aw of p.award || []) div.append(el('span', { class: 'badge award', text: `🏆 ${aw}` }));
+    for (const aw of p.award || []) div.append(awardBadge(aw));
     const rest = p.inst.filter(j => j !== x.idx)
       .map(j => names[j] + (j === p.first_inst ? ' (1st)' : j === p.last_inst ? ' (last)' : ''));
     if (rest.length) div.append(el('span', { class: 'co', text: 'with ' + rest.join(', ') }));
@@ -1482,12 +1621,12 @@ function renderInst() {
     tbody.append(el('tr', {},
       el('td', { text: x.rank }), el('td', {}, btn), el('td', { text: countryLabel(x.cc) }),
       el('td', { class: 'num', text: x.papers }), el('td', { class: 'num', text: pct(x.share) }),
-      el('td', { class: 'num', text: x.first }), el('td', { class: 'num', text: pct(x.lead, 0) }),
+      el('td', { class: 'num', text: x.first }), el('td', { class: 'num', text: x.awards || '' }),
+      el('td', { class: 'num', text: pct(x.lead, 0) }),
       el('td', { class: 'num', text: x.last }),
       el('td', { class: 'num', text: pct(x.solo, 0) }),
       el('td', { text: x.partner ? `${x.partner} (${x.partnerN})` : '—' }),
       el('td', { class: 'num', text: x.collab.links ? pct(x.conc, 0) : '—' }),
-      el('td', { class: 'num', text: x.awards || '' }),
       el('td', { class: 'num', text: x.authors })));
   }
 }
@@ -1522,7 +1661,6 @@ function renderCollab() {
     renderPairTrends();
   }
   renderAuthorTeams();
-  renderAwards();
 }
 
 /* Force-directed graph of the top institutions; edges = shared papers. */
@@ -1689,14 +1827,68 @@ function renderAuthorTeams() {
   barsOrNone($('atrios'), rows(trios, 3), 'No trio co-authored 2+ papers.');
 }
 
+/* Awards tab: shown only for volumes with Anthology award tags. */
+const MIN_RATE_PAPERS = 10;
+// groups: Map label -> [awarded, papers]; groups under MIN_RATE_PAPERS papers are hidden.
+function rateBars(host, groups, empty) {
+  const rows = [...groups].filter(([, [, n]]) => n >= MIN_RATE_PAPERS)
+    .map(([label, [k, n]]) => ({ label, k, n, value: k / n }))
+    .sort((a, b) => b.value - a.value || b.n - a.n);
+  barsOrNone(host, rows.map(r => ({ label: r.label, value: r.value,
+    text: `${r.k} / ${fmt(r.n)} · ${pct(r.value, 0)}`,
+    tip: `${r.label}: ${r.k} of ${fmt(r.n)} papers awarded (${pct(r.value)})` })), empty);
+}
+
 function renderAwards() {
   const s = DATA.stats, names = DATA.institutions.map(i => i.name);
-  $('awards-box').hidden = !s.award_papers || !instView.length;
-  if ($('awards-box').hidden) return;
+  $('aw-note').textContent = `${fmt(s.award_papers)} of ${fmt(s.papers)} papers ` +
+    `(${pct(s.award_papers / s.papers)}) carry an award tag in the ACL Anthology. Award names are ` +
+    'grouped into categories; the Anthology does not record every award, so missing awards are possible.';
+  barsOrNone($('aw-cats'), Object.entries(s.award_dist || {}).map(([cat, n]) => ({
+    label: AWARD_LABELS[cat] || cat, value: n, text: fmt(n),
+    tip: `${AWARD_LABELS[cat] || cat}: ${n} awards` })), 'No award names recorded.');
+
+  // Award rates by paper type, topic and country (a paper counts once per group).
+  const byType = new Map(), byTopic = new Map(), byCountry = new Map();
+  const add = (m, key, aw) => {
+    const r = m.get(key) || [0, 0];
+    r[0] += aw; r[1]++;
+    m.set(key, r);
+  };
+  const topicNames = Object.keys(s.topics || {});
+  for (const p of DATA.papers) {
+    const aw = p.award ? 1 : 0;
+    add(byType, TRACK_LABELS[p.track] || p.track, aw);
+    for (const t of p.topics || []) add(byTopic, topicNames[t], aw);
+    const ccs = new Set((p.inst || []).map(i => DATA.institutions[i].country).filter(Boolean));
+    for (const cc of ccs) add(byCountry, countryName(cc), aw);
+  }
+  const few = `No group has ${MIN_RATE_PAPERS}+ papers.`;
+  rateBars($('aw-rate-type'), byType, few);
+  rateBars($('aw-rate-topic'), byTopic, few);
+  $('aw-rate-country-box').hidden = !byCountry.size;
+  rateBars($('aw-rate-country'), byCountry, few);
+
+  $('aw-inst-box').hidden = $('aw-pairs-box').hidden = !instView.length;
+  awardView = DATA.papers.filter(p => p.award).map(p => {
+    const authorNames = p.authors.map(k => AUTHORS.get(k)?.name ?? k);
+    const instNames = (p.inst || []).map(i => names[i]);
+    const cats = [...new Set(p.award.map(a => a.cat))];
+    return { p, cats, title: p.title, award: p.award.map(a => a.name).join('; '),
+      cat: cats.map(c => AWARD_LABELS[c] || c).join(', '),
+      track: TRACK_LABELS[p.track] || p.track || '', authorNames: authorNames.join(', '),
+      instNames: instNames.join(', '),
+      search: `${p.title} ${authorNames.join(' ')} ${instNames.join(' ')}`.toLowerCase() };
+  });
+  const sel = $('aw-cat'), keep = sel.value;
+  sel.replaceChildren(el('option', { value: '', text: 'All categories' }),
+    ...Object.entries(s.award_dist || {}).map(([c, n]) =>
+      el('option', { value: c, text: `${AWARD_LABELS[c] || c} (${n})` })));
+  sel.value = s.award_dist && keep in s.award_dist ? keep : '';
+  renderAwardTable();
+
+  if (!instView.length) return;
   const insts = instView.filter(x => x.awards).sort((a, b) => b.awards - a.awards || a.rank - b.rank);
-  $('aw-inst-sub').textContent = `${fmt(s.award_papers)} awarded papers (${pct(s.award_papers / s.papers)} of ` +
-    'all). Institutions on awarded papers; value = awarded · award rate of its papers. ' +
-    'Small counts: read rates with care.';
   barsOrNone($('aw-inst'), insts.slice(0, 20).map(x => ({
     label: x.name, value: x.awards, text: `${x.awards} · ${pct(x.awards / x.papers, 0)}`,
     tip: `${x.name}: ${x.awards} of ${x.papers} papers awarded` })), 'No awarded paper has a matched affiliation.');
@@ -1705,6 +1897,33 @@ function renderAwards() {
       label: `${names[r.a]} + ${names[r.b]}`, value: r.awards, text: `${r.awards} / ${r.n}`,
       tip: `${names[r.a]} + ${names[r.b]}: ${r.awards} of ${r.n} joint papers awarded` })),
     'No awarded paper involves 2+ matched institutions.');
+}
+
+function renderAwardTable() {
+  const q = $('aw-q').value.trim().toLowerCase(), cat = $('aw-cat').value;
+  const rows = sortRows(awardView.filter(r => (!cat || r.cats.includes(cat)) && r.search.includes(q)),
+    asortKey, asortDir);
+  markSort('data-ak', asortKey, asortDir);
+  $('aw-count').textContent = `${fmt(rows.length)} awarded papers`;
+  const tbody = $('aw-rows');
+  tbody.textContent = '';
+  if (!rows.length) return emptyRow(tbody, 6, 'No awarded papers match.');
+  for (const r of rows) {
+    const authors = el('td');
+    r.p.authors.forEach((k, i) => {
+      const a = AUTHORS.get(k);
+      if (i) authors.append(', ');
+      if (!a) { authors.append(k); return; }
+      const btn = el('button', { class: 'name-btn', text: a.name });
+      btn.addEventListener('click', () => openPanel(a, btn));
+      authors.append(btn);
+    });
+    tbody.append(el('tr', {},
+      el('td', {}, el('a', { href: r.p.url, target: '_blank', rel: 'noopener', text: r.title })),
+      el('td', {}, ...r.p.award.map(a => el('div', { text: a.name }))),
+      el('td', { text: r.cat }), el('td', { text: r.track }), authors,
+      el('td', { class: 'muted', text: r.instNames || '—' })));
+  }
 }
 
 /* Topics */
@@ -1864,7 +2083,7 @@ $('min').addEventListener('input', render);
 document.querySelectorAll('th[data-k]').forEach(th => th.addEventListener('click', () => {
   const k = th.dataset.k;
   if (sortKey === k) sortDir *= -1;
-  else { sortKey = k; sortDir = ['papers', 'first', 'ncoauth'].includes(k) ? -1 : 1; }
+  else { sortKey = k; sortDir = ['papers', 'first', 'awards', 'ncoauth'].includes(k) ? -1 : 1; }
   render();
 }));
 document.querySelectorAll('th[data-ik]').forEach(th => th.addEventListener('click', () => {
@@ -1873,14 +2092,15 @@ document.querySelectorAll('th[data-ik]').forEach(th => th.addEventListener('clic
   else { isortKey = k; isortDir = ['name', 'rank', 'country', 'partner'].includes(k) ? 1 : -1; }
   renderInst();
 }));
-document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
-  activeTab = t.dataset.tab;
-  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === t));
-  for (const v of ['overview', 'authors', 'inst', 'collab', 'topics', 'trends'])
-    $(`view-${v}`).hidden = activeTab !== v;
-  if (activeTab === 'trends' && !renderedTabs.has('trends') && DATA) $('trend-conf').value = DATA.conference;
-  if (DATA) renderActiveTab();
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => showTab(t.dataset.tab)));
+document.querySelectorAll('th[data-ak]').forEach(th => th.addEventListener('click', () => {
+  const k = th.dataset.ak;
+  if (asortKey === k) asortDir *= -1;
+  else { asortKey = k; asortDir = 1; }
+  renderAwardTable();
 }));
+$('aw-q').addEventListener('input', renderAwardTable);
+$('aw-cat').addEventListener('change', renderAwardTable);
 $('iq').addEventListener('input', renderInst);
 $('imin').addEventListener('input', renderInst);
 $('trend-conf').addEventListener('change', renderTrends);

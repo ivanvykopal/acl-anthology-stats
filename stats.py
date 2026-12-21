@@ -43,7 +43,7 @@ VOLUMES = {
 XML_DIR = Path("xml")
 OUT_DIR = Path("data")
 # Bump when the per-volume JSON layout changes so cached outputs are rebuilt.
-SCHEMA = 8
+SCHEMA = 9
 
 # Research-topic lexicon: share of papers whose title or abstract matches.
 TOPICS = {
@@ -62,6 +62,28 @@ TOPICS = {
 }
 TOPIC_RES = {k: re.compile(v) for k, v in TOPICS.items()}
 TOPIC_NAMES = list(TOPICS)
+
+# Award categories: first matching rule wins, so specific kinds (test of time,
+# honorable mention, area/SAC, demo, student) precede the generic best/outstanding.
+AWARD_RULES = [
+    ("test_of_time", r"test[- ]of[- ]time"),
+    ("honorable", r"honou?rable|runner[- ]up"),
+    ("area", r"\bsac\b|area chair"),
+    ("demo", r"\bdemo"),
+    ("student", r"student|\bsrw\b"),
+    ("resource", r"resource"),
+    ("social_impact", r"social impact"),
+    ("theme", r"theme|thematic"),
+    ("best", r"^best (overall |long |short )?paper( award)?$"),
+    ("outstanding", r"outstanding"),
+]
+AWARD_RES = [(cat, re.compile(rx, re.IGNORECASE)) for cat, rx in AWARD_RULES]
+
+
+def award_category(name: str) -> str:
+    """Category key of an Anthology award name; "other" for specialty awards."""
+    return next((cat for cat, rx in AWARD_RES if rx.search(name)), "other")
+
 
 STOPWORDS = set("""
 large
@@ -258,7 +280,9 @@ def parse_papers(root: Element, tracks: dict[str, str] | None = None) -> list[di
                 "abstract": "".join(abstract_el.itertext()) if abstract_el is not None else "",
                 "url": f"https://aclanthology.org/{coll_id}-{vol_short}.{p.attrib.get('id', '')}",
                 "track": track,
-                "award": [" ".join(a.itertext()).strip() for a in p.findall("award")],
+                # The award name is the `name` attribute; element text, when
+                # present, is the committee's citation.
+                "award": [n for a in p.findall("award") if (n := a.get("name", "").strip())],
                 "authors": authors,
             })
     return out
@@ -390,6 +414,7 @@ def aggregate(out_id: str, conference: str, year: int, scope: str, title: str,
     topic_hits = Counter()
     term_df = Counter()  # title-term document frequency
     awards = 0
+    award_cats = Counter()  # awards (not papers) per category
     for r in records:
         ptitle = r["title"]
         # Resolve mentions to persons; dedupe by person (first mention wins).
@@ -403,7 +428,8 @@ def aggregate(out_id: str, conference: str, year: int, scope: str, title: str,
         idx = len(papers)
         paper = {"title": ptitle, "url": r["url"], "authors": keys, "track": r["track"]}
         if r["award"]:
-            paper["award"] = r["award"]
+            paper["award"] = [{"name": n, "cat": award_category(n)} for n in r["award"]]
+            award_cats.update(a["cat"] for a in paper["award"])
             awards += 1
         papers.append(paper)
         tracks[r["track"]] += 1
@@ -513,6 +539,7 @@ def aggregate(out_id: str, conference: str, year: int, scope: str, title: str,
             "median_authors_per_paper": _median([len(p["authors"]) for p in papers]),
             "single_author_papers": single_author,
             "award_papers": awards,
+            "award_dist": dict(award_cats.most_common()),
             "excluded_items": excluded,
             "affiliation_coverage": round(aff_slots / author_slots, 4),
             "anthology_id_coverage": round(id_slots / author_slots, 4),
@@ -556,6 +583,8 @@ def _index_entry(data: dict) -> dict:
         "largest_component_share": s["largest_component_share"],
         "top1pct_author_slot_share": s["top1pct_author_slot_share"],
         "topics": s["topics"],
+        "award_papers": s["award_papers"],
+        "award_dist": s["award_dist"],
         # Workshop volumes have one track per workshop; keep the index small.
         **({"track_dist": s["track_dist"]} if data["scope"] != "workshops" else {}),
     }
@@ -572,7 +601,8 @@ def build_cross(entries: list[dict], out_dir: Path) -> None:
     - newcomer_share on each index entry: share of its people absent from every
       earlier-year dataset of the same scope (earliest year: None).
     - data/people/<shard>.json: per-person history across tracked events, from
-      the main/Findings/workshops datasets (positions: first, last, other).
+      the main/Findings/workshops datasets (positions: first, last, other; and
+      awarded papers).
     - data/inst_trends.json: per scope and conference, papers per year for the
       40 institutions and the 40 institution pairs with the most papers overall.
     """
@@ -600,11 +630,13 @@ def build_cross(entries: list[dict], out_dir: Path) -> None:
         if e["scope"] == "all":
             continue
         last = Counter(p["authors"][-1] for p in d["papers"] if len(p["authors"]) > 1)
+        awarded = Counter(k for p in d["papers"] if p.get("award") for k in p["authors"])
         for a in d["authors"]:
             p = people.setdefault(a["key"], {"name": a["name"], "ambiguous": a["ambiguous"],
                                              "aff": [], "affYear": 0, "venues": []})
             n, first, last_n = len(a["papers"]), len(a["first_author"]), last[a["key"]]
-            p["venues"].append([e["event"], e["year"], e["conference"], e["scope"], n, first, last_n])
+            p["venues"].append([e["event"], e["year"], e["conference"], e["scope"], n, first, last_n,
+                                awarded[a["key"]]])
             if a["affiliations"] and e["year"] >= p["affYear"]:
                 p["aff"], p["affYear"] = a["affiliations"][:3], e["year"]
 
