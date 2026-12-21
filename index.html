@@ -136,8 +136,19 @@
   table.heat { font-size:.8rem; }
   table.heat td, table.heat th { text-align:center; padding:.35rem .4rem; border:0;
     position:static; cursor:default; background:none; }
-  table.heat th:first-child, table.heat td:first-child { text-align:left; white-space:nowrap; }
+  table.heat th:first-child, table.heat td:first-child { text-align:left; white-space:nowrap;
+    position:sticky; left:0; background:var(--card); z-index:1; }
   table.heat td.cell { border-radius:4px; font-variant-numeric:tabular-nums; }
+
+  /* Topic trend rows: name | sparkline | latest share | change */
+  .sparks { display:grid; grid-template-columns:max-content minmax(120px,1fr) auto auto;
+    column-gap:1.25rem; align-items:center; font-size:.85rem; }
+  .sparks > * { padding:.3rem 0; border-bottom:1px solid var(--border); }
+  .sparks .h { color:var(--muted); font-size:.72rem; text-transform:uppercase; letter-spacing:.04em; }
+  .sparks svg { width:100%; height:30px; display:block; }
+  .sparks .spark-line { fill:none; stroke:var(--accent); stroke-width:1.75; vector-effect:non-scaling-stroke; }
+  .sparks .spark-area { fill:color-mix(in srgb, var(--accent) 14%, transparent); stroke:none; }
+  .sparks .now { font-weight:600; }
 
   /* Word cloud-ish term list */
   .terms { display:flex; flex-wrap:wrap; gap:.35rem .5rem; align-items:baseline; }
@@ -152,13 +163,25 @@
   .count { color:var(--muted); font-size:.85rem; margin-left:auto; }
   label { font-size:.85rem; color:var(--muted); }
 
+  /* Scrollbars in the theme colors: thin muted thumb on a transparent track. Standard
+     properties for Chrome/Edge/Firefox; the ::-webkit rules cover Safari. */
+  * { scrollbar-width:thin; scrollbar-color:color-mix(in srgb, var(--muted) 45%, transparent) transparent; }
+  ::-webkit-scrollbar { width:8px; height:8px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background:transparent; }
+  ::-webkit-scrollbar-thumb { background:color-mix(in srgb, var(--muted) 45%, transparent);
+    border-radius:8px; border:2px solid transparent; background-clip:padding-box; }
+  ::-webkit-scrollbar-thumb:hover { background-color:var(--muted); }
+
+  /* Own scroll area: wide tables scroll sideways, long ones scroll inside it, and the
+     sticky header row stays visible below the page header in both directions. */
   .table-wrap { background:var(--card); border:1px solid var(--border);
-    border-radius:var(--radius); box-shadow:var(--shadow); overflow:clip; }
+    border-radius:var(--radius); box-shadow:var(--shadow); overflow:auto;
+    max-height:calc(100vh - var(--hdr,128px) - 1.5rem); }
   table { border-collapse:collapse; width:100%; font-size:.88rem; }
   th, td { padding:.5rem .75rem; border-bottom:1px solid var(--border); text-align:left; }
   tbody tr:last-child td { border-bottom:0; }
   th { cursor:pointer; user-select:none; background:var(--surface); position:sticky;
-    top:var(--hdr,128px); font-size:.75rem; text-transform:uppercase; letter-spacing:.04em;
+    top:0; font-size:.75rem; text-transform:uppercase; letter-spacing:.04em;
     color:var(--muted); z-index:2; }
   th[aria-sort=ascending]::after { content:" ▲"; } th[aria-sort=descending]::after { content:" ▼"; }
   tbody tr:hover td { background:var(--surface); }
@@ -454,8 +477,8 @@
       </div>
       <div class="panel-box">
         <h2>Topic share by year</h2>
-        <p class="sub">Share of papers matching each topic lexicon.</p>
-        <div style="overflow-x:auto"><table class="heat" id="heat"></table></div>
+        <p class="sub" id="topic-trends-sub"></p>
+        <div class="sparks" id="topic-trends"></div>
       </div>
       <div class="panel-box">
         <h2>Institution trends</h2>
@@ -485,17 +508,14 @@
       </div>
       <div class="panel-box">
         <h2>Accepted paper types over the years</h2>
-        <p class="sub">Main-conference papers by the type (Anthology volume) they were accepted as; hover a cell or bar for the share.</p>
-        <div class="legend" id="conf-tracks-legend"></div>
-        <div id="conf-tracks-chart"></div>
-        <div class="table-wrap" style="margin-top:.8rem"><table id="conf-tracks-table"></table></div>
+        <p class="sub">Main-conference papers by the type (Anthology volume) they were accepted as. Cells
+          show papers; shading shows the type's share of that year's papers (hover for it).</p>
+        <div style="overflow-x:auto"><table class="heat" id="conf-tracks-heat"></table></div>
       </div>
       <div class="panel-box">
         <h2>Awards by year</h2>
         <p class="sub" id="conf-awards-sub"></p>
-        <div class="legend" id="conf-awards-legend"></div>
-        <div id="conf-awards-chart"></div>
-        <div class="table-wrap" style="margin-top:.8rem"><table id="conf-awards-table"></table></div>
+        <div style="overflow-x:auto"><table class="heat" id="conf-awards-heat"></table></div>
       </div>
       <div class="panel-box">
         <h2 id="conf-metric-h"></h2>
@@ -506,8 +526,8 @@
       </div>
       <div class="panel-box">
         <h2>Topic share by year</h2>
-        <p class="sub">Main conference papers matching each topic lexicon.</p>
-        <div style="overflow-x:auto"><table class="heat" id="conf-heat"></table></div>
+        <p class="sub" id="conf-topic-trends-sub"></p>
+        <div class="sparks" id="conf-topic-trends"></div>
       </div>
     </section>
   </main>
@@ -898,47 +918,105 @@ function selectConference(conf) {
   renderConfMetric();
 
   const main = years.map(y => rows.get(y).main).filter(Boolean);
-  const topics = Object.keys(main[0]?.topics || {});
-  const heat = $('conf-heat');
-  heat.textContent = '';
-  heat.append(el('thead', {}, el('tr', {}, el('th', { text: 'Topic' }),
-    ...main.map(r => el('th', { text: r.year })))));
-  const max = Math.max(...main.flatMap(r => Object.values(r.topics || {})), 0.01);
-  const tb = el('tbody');
-  for (const t of topics) tb.append(el('tr', {}, el('td', { text: t }), ...main.map(r => {
-    const v = r.topics[t], a = Math.round(v / max * 85);
-    return el('td', { class: 'cell', title: `${t}, ${conf} ${r.year}: ${pct(v)}`, text: pct(v, 0),
-      style: { background: `color-mix(in srgb, var(--accent) ${a}%, transparent)`,
-        color: a > 50 ? '#fff' : 'var(--fg)' } });
-  })));
-  heat.append(tb);
-  renderConfTracks(main);
+  topicTrends($('conf-topic-trends'), $('conf-topic-trends-sub'), main, conf, 'Main-conference papers');
+  renderConfTracks(conf, main);
   renderConfAwards(conf, main);
 }
 
+/* Topic share over the editions `eds` (sorted by year): one row per topic with a sparkline
+   (scaled to the topic's own peak; hover for a year's share), the latest share and the change
+   over the last TREND_SPAN editions. Rows sorted by latest share. */
+const TREND_SPAN = 5;
+function topicTrends(host, sub, eds, conf, what) {
+  host.textContent = '';
+  if (!eds.length) { sub.textContent = 'No editions.'; return; }
+  const last = eds[eds.length - 1], base = eds[Math.max(0, eds.length - 1 - TREND_SPAN)];
+  const y0 = eds[0].year, y1 = last.year, span = Math.max(y1 - y0, 1);
+  sub.textContent = `${what} matching each topic lexicon, ${y0}–${y1}. Each line is scaled to its ` +
+    'own peak; hover it for a year\'s share. Older volumes rarely have abstracts in the Anthology, ' +
+    'so their topics come from titles only and read low.';
+  const W = 300, H = 30, P = 2;
+  const X = y => (y - y0) / span * W;
+  const changeHead = base === last ? 'Change' : `vs ${base.year}`;
+  host.append(el('span', { class: 'h', text: 'Topic' }), el('span', { class: 'h', text: `${y0}–${y1}` }),
+    el('span', { class: 'h num', text: String(y1) }), el('span', { class: 'h num', text: changeHead }));
+  const topics = Object.keys(last.topics || {}).sort((a, b) => (last.topics[b] || 0) - (last.topics[a] || 0));
+  for (const t of topics) {
+    const vals = eds.map(r => r.topics?.[t] ?? 0), peak = Math.max(...vals, 1e-9);
+    const Y = v => H - P - v / peak * (H - 2 * P);
+    const line = eds.map((r, i) => `${i ? 'L' : 'M'}${X(r.year)},${Y(vals[i])}`).join('');
+    const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', role: 'img',
+      'aria-label': `${t}: ${pct(vals[0], 0)} in ${y0}, ${pct(vals[vals.length - 1], 0)} in ${y1}` },
+      el('path', { class: 'spark-area', d: `${line}L${X(y1)},${H}L${X(y0)},${H}Z` }),
+      el('path', { class: 'spark-line', d: line }));
+    // Hover strips: each edition owns the span halfway to its neighbours.
+    eds.forEach((r, i) => {
+      const a = i ? (X(eds[i - 1].year) + X(r.year)) / 2 : 0;
+      const b = i < eds.length - 1 ? (X(r.year) + X(eds[i + 1].year)) / 2 : W;
+      const hit = el('rect', { x: a, y: 0, width: Math.max(b - a, 0.5), height: H, fill: 'transparent' });
+      attachTip(hit, `${t}, ${conf} ${r.year}: ${pct(vals[i])}`);
+      svg.append(hit);
+    });
+    const now = vals[vals.length - 1], d = (now - (base.topics?.[t] ?? 0)) * 100;
+    const cls = base === last || Math.abs(d) < 0.5 ? 'flat' : d > 0 ? 'up' : 'down';
+    host.append(el('span', { text: t }), el('span', {}, svg),
+      el('span', { class: 'num now', text: pct(now, 0) }),
+      el('span', { class: `num delta ${cls}`, text: base === last ? '—'
+        : `${d >= 0.5 ? '▲' : d <= -0.5 ? '▼' : '•'} ${d >= 0 ? '+' : '−'}${Math.abs(d).toFixed(0)} pts` }));
+  }
+}
+
+/* Year heatmap, one column per edition (linked). rows: [{label, bold?, value(r), shade(r) 0..1,
+   title(r)}]; zero cells stay blank. */
+function yearHeat(table, eds, head, rows) {
+  const cell = (v, s, title, bold) => {
+    const a = v ? Math.round(15 + s * 70) : 0;
+    return el('td', { class: 'cell', title, text: v ? fmt(v) : '',
+      style: { background: a ? `color-mix(in srgb, var(--accent) ${a}%, transparent)` : 'none',
+        color: a > 50 ? '#fff' : 'var(--fg)', fontWeight: bold ? '600' : '' } });
+  };
+  table.replaceChildren(
+    el('thead', {}, el('tr', {}, el('th', { text: head }),
+      ...eds.map(r => el('th', {}, el('a', { href: `#${r.id}`, text: r.year }))))),
+    el('tbody', {}, ...rows.map(row => el('tr', {},
+      el('td', {}, row.bold ? el('b', { text: row.label }) : row.label),
+      ...eds.map(r => cell(row.value(r), row.shade(r), row.title(r), row.bold))))));
+}
+
 /* Main-conference papers per accepted track (Anthology volume) and year */
-function renderConfTracks(main) {
+function renderConfTracks(conf, main) {
   // demo/demos etc. share a label; merge them so a track reads as one row.
-  stackedYears('conf-tracks', main, r => {
+  const dist = new Map(main.map(r => {
     const m = {};
     for (const [k, v] of Object.entries(r.track_dist || {})) {
       const l = TRACK_LABELS[k] || k;
       m[l] = (m[l] || 0) + v;
     }
-    return m;
-  }, { head: 'Type',
-    tip: (r, k, v) => `${r.conference} ${r.year} ${k}: ${fmt(v)} (${pct(v / r.papers)})`,
-    cellTitle: (r, v) => pct(v / r.papers) });
+    return [r, m];
+  }));
+  const total = new Map();
+  for (const m of dist.values()) for (const [l, v] of Object.entries(m)) total.set(l, (total.get(l) || 0) + v);
+  const types = [...total.keys()].sort((a, b) => total.get(b) - total.get(a));
+  const maxPapers = Math.max(...main.map(r => r.papers), 1);
+  const maxShare = Math.max(...main.flatMap(r => types.map(t => (dist.get(r)[t] || 0) / r.papers)), 1e-9);
+  yearHeat($('conf-tracks-heat'), main, 'Type', [
+    { label: 'Papers', bold: true, value: r => r.papers, shade: r => r.papers / maxPapers,
+      title: r => `${conf} ${r.year}: ${fmt(r.papers)} main-conference papers` },
+    ...types.map(t => ({ label: t, value: r => dist.get(r)[t] || 0,
+      shade: r => (dist.get(r)[t] || 0) / r.papers / maxShare,
+      title: r => `${t}, ${conf} ${r.year}: ${fmt(dist.get(r)[t] || 0)} papers ` +
+        `(${pct((dist.get(r)[t] || 0) / r.papers)})` })),
+  ]);
 }
 
-/* Main-conference awards per category and year; years without award tags read as no data. */
+/* Main-conference awards heatmap: categories × editions with award tags; the editions
+   without tags are listed as no data instead of getting empty columns. */
 function renderConfAwards(conf, main) {
   const tagged = main.filter(r => r.award_papers);
-  const sub = $('conf-awards-sub');
+  const sub = $('conf-awards-sub'), heat = $('conf-awards-heat');
+  heat.textContent = '';
   if (!tagged.length) {
     sub.textContent = `The ACL Anthology has no award tags for any ${conf} edition.`;
-    for (const id of ['conf-awards-legend', 'conf-awards-chart', 'conf-awards-table'])
-      $(id).textContent = '';
     return;
   }
   // Runs of consecutive editions without award tags, e.g. "1979–1994, 1996".
@@ -949,73 +1027,24 @@ function renderConfAwards(conf, main) {
     if (last && last.end === i - 1) { last.end = i; last.to = r.year; } else runs.push({ end: i, from: r.year, to: r.year });
   });
   const missing = runs.map(x => x.from === x.to ? `${x.from}` : `${x.from}–${x.to}`).join(', ');
-  sub.textContent = 'Main-conference awards per category (a paper can hold several), from Anthology ' +
-    'award tags.' + (missing ? ` Shaded years have no award data in the Anthology: ${missing}.` : '');
-  stackedYears('conf-awards', main, r => {
-    if (!r.award_papers) return null;
-    const m = {};
-    for (const [c, v] of Object.entries(r.award_dist || {})) m[AWARD_LABELS[c] || c] = v;
-    return m;
-  }, { head: 'Category',
-    tip: (r, k, v) => `${r.conference} ${r.year} ${k}: ${v} award${v === 1 ? '' : 's'}`,
-    cellTitle: (r, v) => `${v} of ${r.award_papers} awarded papers` });
-}
-
-/* Stacked bars per year plus a key × year table, into #<id>-legend, -chart, -table.
-   dist(r) -> {key: count}, or null when the year has no data (shaded band, "—" cells). */
-function stackedYears(id, main, dist, { head, tip, cellTitle }) {
-  const D = main.map(dist);
-  const keys = [...new Set(D.flatMap(d => Object.keys(d || {})))];
-  const total = new Map(keys.map(k => [k, D.reduce((s, d) => s + (d?.[k] || 0), 0)]));
-  keys.sort((a, b) => total.get(b) - total.get(a));
-  // Past the six theme colors, reuse them lightened so neighbours stay distinct.
-  const color = k => {
-    const i = keys.indexOf(k), c = `var(${CONF_COLORS[i % CONF_COLORS.length]})`;
-    return i < CONF_COLORS.length ? c : `color-mix(in srgb, ${c} 50%, var(--bg))`;
-  };
-  $(`${id}-legend`).replaceChildren(...keys.map(k =>
-    el('span', { style: { '--sw': color(k) }, text: k })));
-  const host = $(`${id}-chart`);
-  host.textContent = '';
-  const W = 900, H = 300, L = 54, R = 16, T = 12, B = 28, iw = W - L - R, ih = H - T - B;
-  const maxV = Math.max(...D.map(d => Object.values(d || {}).reduce((s, v) => s + v, 0)), 1);
-  const ticks = niceTicks(maxV), top = ticks[ticks.length - 1];
-  const y = v => T + ih - v / top * ih;
-  const svg = el('svg', { class: 'chart', viewBox: `0 0 ${W} ${H}`, role: 'img' });
-  for (const t of ticks) svg.append(
-    el('line', { class: 'grid', x1: L, x2: W - R, y1: y(t), y2: y(t) }),
-    el('text', { x: L - 8, y: y(t) + 4, 'text-anchor': 'end', text: fmt(t) }));
-  const bw = iw / main.length, w = Math.min(bw * 0.7, 70);
-  main.forEach((r, i) => {
-    const x = L + i * bw + (bw - w) / 2;
-    if (!D[i]) {
-      const band = el('rect', { x: L + i * bw, y: T, width: bw, height: ih,
-        style: { fill: 'var(--border)', opacity: 0.35 } });
-      attachTip(band, `${r.conference} ${r.year}: no data`);
-      svg.append(band);
-    }
-    let acc = 0;
-    for (const k of keys) {
-      const v = D[i]?.[k] || 0;
-      if (!v) continue;
-      const rect = el('rect', { class: 'bar', x, y: y(acc + v), width: w,
-        height: y(acc) - y(acc + v), style: { fill: color(k) } });
-      attachTip(rect, tip(r, k, v));
-      svg.append(rect);
-      acc += v;
-    }
-    if (i % Math.ceil(main.length / 14) === 0 || i === main.length - 1)
-      svg.append(el('text', { x: x + w / 2, y: H - 8, 'text-anchor': 'middle', text: r.year }));
-  });
-  host.append(svg);
-  $(`${id}-table`).replaceChildren(el('thead', {}, el('tr', {}, el('th', { text: head }),
-    ...main.map(r => el('th', { class: 'num', text: r.year })))),
-    el('tbody', {}, ...keys.map(k => el('tr', {}, el('td', { text: k }),
-      ...main.map((r, i) => {
-        const v = D[i]?.[k];
-        return el('td', { class: 'num', title: v ? cellTitle(r, v) : D[i] ? '' : 'No data',
-          text: v ? fmt(v) : '—' });
-      })))));
+  sub.textContent = 'Main-conference awards per category from Anthology award tags; a paper can hold ' +
+    'several awards, so categories can sum to more than the awarded papers.' +
+    (missing ? ` No award data in the Anthology for ${missing}.` : '');
+  const n = (r, c) => r.award_dist?.[c] || 0;
+  const cats = Object.keys(AWARD_LABELS)
+    .map(c => [c, tagged.reduce((s, r) => s + n(r, c), 0)])
+    .filter(([, t]) => t).sort((a, b) => b[1] - a[1]).map(([c]) => c);
+  // Separate shade scales: the total row would otherwise wash out the categories.
+  const maxTotal = Math.max(...tagged.map(r => r.award_papers));
+  const maxCat = Math.max(...tagged.flatMap(r => cats.map(c => n(r, c))), 1);
+  yearHeat(heat, tagged, 'Category', [
+    { label: 'Awarded papers', bold: true, value: r => r.award_papers,
+      shade: r => r.award_papers / maxTotal,
+      title: r => `${conf} ${r.year}: ${r.award_papers} awarded of ${fmt(r.papers)} papers ` +
+        `(${pct(r.award_papers / r.papers)})` },
+    ...cats.map(c => ({ label: AWARD_LABELS[c], value: r => n(r, c), shade: r => n(r, c) / maxCat,
+      title: r => `${AWARD_LABELS[c]}, ${conf} ${r.year}: ${n(r, c)} award${n(r, c) === 1 ? '' : 's'}` })),
+  ]);
 }
 
 function renderConfMetric() {
@@ -2015,23 +2044,8 @@ function renderTrends() {
 
   const conf = $('trend-conf').value;
   const rows = byScope(scopeOf()).filter(e => e.conference === conf).sort((a, b) => a.year - b.year);
-  const topics = Object.keys(rows[0]?.topics || {});
-  const heat = $('heat');
-  heat.textContent = '';
-  heat.append(el('thead', {}, el('tr', {}, el('th', { text: 'Topic' }),
-    ...rows.map(r => el('th', { text: r.year })))));
-  const max = Math.max(...rows.flatMap(r => Object.values(r.topics || {})), 0.01);
-  const body = el('tbody');
-  for (const t of topics) {
-    body.append(el('tr', {}, el('td', { text: t }), ...rows.map(r => {
-      const v = r.topics[t];
-      const a = Math.round(v / max * 85);
-      return el('td', { class: 'cell', title: `${t}, ${conf} ${r.year}: ${pct(v)}`, text: pct(v, 0),
-        style: { background: `color-mix(in srgb, var(--accent) ${a}%, transparent)`,
-          color: a > 50 ? '#fff' : 'var(--fg)' } });
-    })));
-  }
-  heat.append(body);
+  topicTrends($('topic-trends'), $('topic-trends-sub'), rows, conf,
+    `${conf} ${SCOPE_LABELS[scopeOf()].toLowerCase()} papers`);
   renderInstTrends();
 }
 
