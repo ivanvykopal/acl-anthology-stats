@@ -138,15 +138,20 @@ COUNTRY_ALIASES = {
 NON_AFFILIATIONS = {"na", "n a", "none", "independent", "independent researcher", "unaffiliated"}
 
 
+def ror_kind(types: list[str]) -> str:
+    """Sector of a ROR organisation: "company", "education" or "other"."""
+    return "company" if "company" in types else "education" if "education" in types else "other"
+
+
 class Ror:
-    """Match a free-text affiliation to (institution name, ISO country code)."""
+    """Match a free-text affiliation to (institution name, ISO country code, sector)."""
 
     def __init__(self, path: Path = ROR_PATH):
         with zipfile.ZipFile(path) as z:
             name = next(n for n in z.namelist() if n.endswith(".json"))
             recs = json.load(z.open(name))
-        # id -> (name, country code, has_parent, n_children)
-        self.orgs: dict[str, tuple[str, str | None, bool, int]] = {}
+        # id -> (name, country code, has_parent, n_children, sector)
+        self.orgs: dict[str, tuple[str, str | None, bool, int, str]] = {}
         exact: dict[str, set[str]] = defaultdict(set)
         lax: dict[str, set[str]] = defaultdict(set)
         acronyms: dict[str, set[str]] = defaultdict(set)
@@ -161,7 +166,8 @@ class Ror:
             if cc and loc.get("country_name"):
                 countries[norm(loc["country_name"])] = cc
             rels = [x["type"] for x in r.get("relationships", [])]
-            self.orgs[r["id"]] = (disp, cc, "parent" in rels, rels.count("child"))
+            self.orgs[r["id"]] = (disp, cc, "parent" in rels, rels.count("child"),
+                                  ror_kind(r.get("types", [])))
             for n in r["names"]:
                 v = n["value"]
                 if "acronym" in n["types"]:
@@ -179,9 +185,9 @@ class Ror:
         self.country_re = re.compile(
             r"\b(" + "|".join(sorted(map(re.escape, countries), key=len, reverse=True)) + r")\b")
         self.countries = countries
-        self.cache: dict[str, tuple[str, str | None] | None] = {}
+        self.cache: dict[str, tuple[str, str | None, str | None] | None] = {}
 
-    def _pick(self, ids: set[str]) -> tuple[str, str | None] | None:
+    def _pick(self, ids: set[str]) -> tuple[str, str | None, str] | None:
         """One org for a name, or None when the name is genuinely ambiguous.
 
         Top-level orgs (no parent) win over their subsidiaries; among several
@@ -195,22 +201,24 @@ class Ror:
                     len(ranked) > 1 and self.orgs[ranked[0]][3] == self.orgs[ranked[1]][3]):
                 return None
             top = ranked[:1]
-        disp, cc, _, _ = self.orgs[top[0]]
+        disp, cc, _, _, kind = self.orgs[top[0]]
         # Drop ROR's country qualifier: "Amazon (United States)" -> "Amazon".
-        return re.sub(r"\s*\([^)]*\)\s*$", "", disp), cc
+        return re.sub(r"\s*\([^)]*\)\s*$", "", disp), cc, kind
 
-    def _lookup(self, cand: str) -> tuple[str, str | None] | None:
+    def _lookup(self, cand: str) -> tuple[str, str | None, str] | None:
         n = norm(cand)
         for ids in (self.exact.get(n), self.lax.get(loose(n))):
             if ids and (hit := self._pick(ids)):
                 return hit
         return None
 
-    def match(self, aff: str) -> tuple[str, str | None] | None:
-        """(institution, country code|None), or None for non-affiliations like "NA"."""
+    def match(self, aff: str) -> tuple[str, str | None, str | None] | None:
+        """(institution, country code|None, sector|None), or None for non-affiliations like "NA".
+
+        The sector is None for affiliations not matched to ROR (kept as written)."""
         if aff in self.cache:
             return self.cache[aff]
-        result: tuple[str, str | None] | None
+        result: tuple[str, str | None, str | None] | None
         if norm(aff) in NON_AFFILIATIONS:
             result = None
         else:
@@ -221,7 +229,7 @@ class Ror:
             result = next((h for c in [aff] + parts if (h := self._lookup(c))), None)
             if result is None:
                 m = self.country_re.search(norm(aff))
-                result = (clean, self.countries[m.group(1)] if m else None)
+                result = (clean, self.countries[m.group(1)] if m else None, None)
         self.cache[aff] = result
         return result
 
