@@ -106,6 +106,8 @@
   .nav-conf { display:flex; justify-content:space-between; width:100%; border:0; background:none;
     padding:.3rem .6rem; border-radius:8px; cursor:pointer; font-weight:700; text-align:left; }
   .nav-conf small { font-weight:400; color:var(--muted); font-size:.75rem; }
+  .nav-conf .rank { margin-left:.45rem; padding:0 .35rem; border:1px solid var(--border); border-radius:4px;
+    font-size:.72rem; font-weight:600; color:var(--muted); vertical-align:1px; }
   .nav-conf:hover { background:var(--surface); }
   .nav-conf[aria-current=page] { background:var(--accent-soft); color:var(--accent-strong); }
   .nav-vol { display:flex; justify-content:space-between; width:100%; border:0; background:none;
@@ -803,7 +805,12 @@ const CONF_COLORS = ['--c1', '--c2', '--c3', '--c4', '--c5', '--c6'];
 // Series past six reuse the colours with a dash pattern; lines also carry direct labels.
 const seriesColor = i => `var(${CONF_COLORS[i % CONF_COLORS.length]})`;
 const seriesDash = i => ['', '7 4', '2 4'][Math.floor(i / CONF_COLORS.length) % 3];
-const conferences = () => [...new Set(INDEX.map(e => e.conference))];
+// Conferences ordered by CORE rank (from the index), then name; unranked ones last.
+const RANK_ORDER = ['A*', 'A', 'B', 'C'];
+const coreRank = conf => INDEX.find(e => e.conference === conf)?.core_rank ?? null;
+const rankPos = conf => { const i = RANK_ORDER.indexOf(coreRank(conf)); return i < 0 ? RANK_ORDER.length : i; };
+const conferences = () => [...new Set(INDEX.map(e => e.conference))]
+  .sort((a, b) => rankPos(a) - rankPos(b) || a.localeCompare(b));
 const confColor = conf => seriesColor(conferences().indexOf(conf));
 const SCOPE_LABELS = { main: 'Main conference', findings: 'Findings', workshops: 'Workshops',
   all: 'Whole event' };
@@ -1214,10 +1221,13 @@ function buildNav() {
     if (!groups.has(e.conference)) groups.set(e.conference, []);
     groups.get(e.conference).push(e);
   }
-  for (const [conf, vols] of groups) {
+  for (const conf of conferences().filter(c => groups.has(c))) {
+    const vols = groups.get(conf);
     const sorted = [...vols].sort((a, b) => b.year - a.year);
-    const confLink = el('a', { class: 'nav-conf', href: `#conf:${encodeURIComponent(conf)}` },
-      el('span', { text: conf }),
+    const rank = coreRank(conf);
+    const confLink = el('a', { class: 'nav-conf', href: `#conf:${encodeURIComponent(conf)}`,
+      ...(rank ? { 'aria-label': `${conf}, CORE rank ${rank}` } : {}) },
+      el('span', {}, conf, rank ? el('span', { class: 'rank', title: 'CORE rank (ICORE2026)', text: rank }) : ''),
       el('small', { text: `${sorted[sorted.length - 1].year}–${sorted[0].year}` }));
     if (mode === 'conf' && confMode === conf) confLink.setAttribute('aria-current', 'page');
     const g = el('div', { class: 'nav-group' }, confLink);
@@ -1242,7 +1252,7 @@ function buildNav() {
       more.addEventListener('click', () => {
         if (open) NAV_EXPANDED.delete(conf); else NAV_EXPANDED.add(conf);
         buildNav();
-        nav.querySelector(`.nav-group:nth-child(${[...groups.keys()].indexOf(conf) + 1}) .nav-more`)?.focus();
+        nav.querySelector(`.nav-group:nth-child(${conferences().filter(c => groups.has(c)).indexOf(conf) + 1}) .nav-more`)?.focus();
       });
       g.append(more);
     }
