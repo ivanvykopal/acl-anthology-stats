@@ -44,6 +44,10 @@ VOLUMES = {
     "AACL": ["2026.aacl", "2025.ijcnlp", "2023.ijcnlp", "2022.aacl", "2020.aacl"],
 }
 
+# Conference rank in the ICORE2026 list (portal.core.edu.au/conf-ranks). AACL has no entry of
+# its own: the joint AACL-IJCNLP is ranked as IJCNLP. The site orders conferences by this.
+CORE_RANKS = {"ACL": "A*", "EMNLP": "A*", "NAACL": "A", "COLING": "B", "AACL": "B"}
+
 XML_DIR = Path("xml")
 OUT_DIR = Path("data")
 # Bump when the per-volume JSON layout changes so cached outputs are rebuilt.
@@ -628,6 +632,7 @@ def _index_entry(data: dict) -> dict:
         "event": data["event"],
         "scope": data["scope"],
         "conference": data["conference"],
+        "core_rank": CORE_RANKS.get(data["conference"]),
         "year": data["year"],
         "papers": s["papers"],
         "unique_authors": s["unique_authors"],
