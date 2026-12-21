@@ -1,11 +1,14 @@
 """Build per-volume ACL Anthology statistics JSONs for the stats site.
 
 Usage:
-    python stats.py [--force] [volume_id ...]
+    python stats.py [--force] [--refresh] [volume_id ...]
 
 With no volume IDs, builds every volume in VOLUMES. Each main-conference volume
 also pulls the Findings and workshop volumes listed in its <event><colocated>.
 XML is downloaded on demand from the acl-anthology repo into xml/ and cached.
+--refresh re-downloads the XML of the built volumes and the Anthology people
+registry (a cached file is rewritten only when it changed, so only volumes with
+new data are rebuilt); --force rebuilds every output regardless.
 Output per event: data/<volume_id>.json (main conference) plus
 data/<volume_id>+findings.json, +workshops.json and +all.json when non-empty;
 data/index.json lists every dataset; data/people/<letter>.json holds each
@@ -151,23 +154,46 @@ def vol_meta(vol_id: str) -> tuple[str, int]:
         raise ValueError(f"bad year in volume id: {vol_id!r}") from None
 
 
+_FETCHED: set[str] = set()  # collections downloaded this run (each at most once)
+
+
+def fetch_xml(vol_id: str, xml_dir: Path) -> None:
+    """Download a collection XML into the cache, once per run.
+
+    The cached file is rewritten only when the download differs, so its mtime (which
+    decides whether outputs are stale) moves only on real changes. On failure the
+    cached copy, if any, is kept.
+    """
+    if vol_id in _FETCHED:
+        return
+    _FETCHED.add(vol_id)
+    path = xml_dir / f"{vol_id}.xml"
+    # HTTPSConnection is HTTPS-only by construction: no `file:` or
+    # custom-scheme ambiguity, host pinned to the acl-anthology mirror.
+    print(f"downloading https://raw.githubusercontent.com/{XML_PATH}/{vol_id}.xml ...")
+    try:
+        conn = http.client.HTTPSConnection("raw.githubusercontent.com", timeout=60)
+        conn.request("GET", f"/{XML_PATH}/{vol_id}.xml")
+        resp = conn.getresponse()
+        if resp.status != 200:
+            raise OSError(f"HTTP {resp.status}")
+        data = resp.read()
+        conn.close()
+    except (http.client.HTTPException, OSError) as exc:
+        kept = " (keeping cached copy)" if path.exists() else ""
+        print(f"warning: download of {vol_id} failed: {exc}{kept}", file=sys.stderr)
+        return
+    if not path.exists() or path.read_bytes() != data:
+        path.write_bytes(data)
+
+
 def load_xml(vol_id: str, xml_dir: Path) -> Element | None:
     """Anthology collection XML; `vol_id` is the collection id (2020.acl, P19, W18, ...)."""
     path = xml_dir / f"{vol_id}.xml"
     if not path.exists():
-        # HTTPSConnection is HTTPS-only by construction: no `file:` or
-        # custom-scheme ambiguity, host pinned to the acl-anthology mirror.
-        print(f"downloading https://raw.githubusercontent.com/{XML_PATH}/{vol_id}.xml ...")
-        try:
-            conn = http.client.HTTPSConnection("raw.githubusercontent.com", timeout=60)
-            conn.request("GET", f"/{XML_PATH}/{vol_id}.xml")
-            resp = conn.getresponse()
-            if resp.status != 200:
-                raise OSError(f"HTTP {resp.status}")
-            path.write_bytes(resp.read())
-            conn.close()
-        except (http.client.HTTPException, OSError) as exc:
-            print(f"warning: skipping {vol_id}: {exc}", file=sys.stderr)
+        fetch_xml(vol_id, xml_dir)
+        if not path.exists():
+            print(f"warning: skipping {vol_id}: no XML", file=sys.stderr)
             return None
     # XML comes from the official acl-anthology repo over HTTPS. Stdlib expat
     # resolves no external entities but is expansion-bomb-able, so reject DTDs.
@@ -322,14 +348,22 @@ def _fresh(out_path: Path, sources: list[Path]) -> dict | None:
 
 
 def build_event(vol_id: str, xml_dir: Path, out_dir: Path,
-                force: bool = False) -> list[dict]:
-    """Build main, Findings, workshops and combined datasets for one conference event."""
+                force: bool = False, refresh: bool = False) -> list[dict]:
+    """Build main, Findings, workshops and combined datasets for one conference event.
+
+    `refresh` re-downloads the event's XML (main and co-located collections) first.
+    """
     conference, year = vol_meta(vol_id)
     src = LEGACY_SRC.get(vol_id, vol_id)
+    if refresh:
+        fetch_xml(src, xml_dir)
     root = load_xml(src, xml_dir)
     if root is None:
         return []
     coloc = colocated(root, src in LEGACY_SRC.values())
+    if refresh:
+        for c in coloc:
+            fetch_xml(c, xml_dir)
     ensure_refs()
     sources = ([xml_dir / f"{src}.xml"] + [xml_dir / f"{c}.xml" for c in coloc if c != src]
                + [PEOPLE_PATH, ROR_PATH])
@@ -686,6 +720,7 @@ def build_cross(entries: list[dict], out_dir: Path) -> None:
 def main() -> None:
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     force = "--force" in sys.argv
+    refresh = "--refresh" in sys.argv
     vol_ids = args or [v for vols in VOLUMES.values() for v in vols]
 
     XML_DIR.mkdir(exist_ok=True)
@@ -694,7 +729,9 @@ def main() -> None:
     if legacy.exists() and not (XML_DIR / legacy.name).exists():
         legacy.rename(XML_DIR / legacy.name)
 
-    entries = [e for v in vol_ids for e in build_event(v, XML_DIR, OUT_DIR, force)]
+    if refresh:
+        ensure_refs(refresh_people=True)
+    entries = [e for v in vol_ids for e in build_event(v, XML_DIR, OUT_DIR, force, refresh)]
     build_cross(entries, OUT_DIR)
     entries.sort(key=lambda e: (e["conference"], -e["year"], SCOPES.index(e["scope"])))
     OUT_DIR.mkdir(exist_ok=True)

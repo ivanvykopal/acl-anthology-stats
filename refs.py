@@ -5,7 +5,8 @@
 - ref/ror.zip: the Research Organization Registry data dump (Zenodo). Used to
   map free-text affiliations to a canonical institution and a country.
 
-Both are downloaded on first use; delete the files to refresh them.
+Both are downloaded on first use. `python stats.py --refresh` re-downloads the people
+registry; delete ref/ror.zip to refresh the ROR dump.
 """
 from __future__ import annotations
 
@@ -50,11 +51,15 @@ def _get(host: str, path: str, redirects: int = 5) -> bytes:
     raise OSError(f"too many redirects for https://{host}{path}")
 
 
-def ensure_refs() -> None:
+def ensure_refs(refresh_people: bool = False) -> None:
+    """Download missing reference files; `refresh_people` re-downloads the people registry
+    (rewritten only when it changed, so unchanged data keeps outputs fresh)."""
     REF_DIR.mkdir(exist_ok=True)
-    if not PEOPLE_PATH.exists():
+    if refresh_people or not PEOPLE_PATH.exists():
         print("downloading Anthology people registry ...")
-        PEOPLE_PATH.write_bytes(_get(*PEOPLE_SRC))
+        data = _get(*PEOPLE_SRC)
+        if not PEOPLE_PATH.exists() or PEOPLE_PATH.read_bytes() != data:
+            PEOPLE_PATH.write_bytes(data)
     if not ROR_PATH.exists():
         print("downloading ROR data dump ...")
         rec = json.loads(_get(*ROR_INDEX))["hits"]["hits"][0]
