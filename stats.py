@@ -4,13 +4,14 @@ Usage:
     python stats.py [--force] [--refresh] [volume_id ...]
 
 With no volume IDs, builds every volume in VOLUMES and every ICLR, ICML and NeurIPS
-edition (see ml.py). index.json and the cross-volume files cover only the built volumes.
+edition (see ml.py, and history.py for those before 2020). index.json and the cross-volume
+files cover only the built volumes.
 Each Anthology main-conference volume also pulls the Findings and workshop volumes listed
 in its <event><colocated>.
 XML is downloaded on demand from the acl-anthology repo into xml/ and cached.
 --refresh re-downloads the XML of the built volumes, the Anthology people registry
-and the ML conference exports (a cached file is rewritten only when it changed, so only
-volumes with new data are rebuilt); --force rebuilds every output regardless.
+and the awards pages of the ML conferences (a cached file is rewritten only when it changed,
+so only volumes with new data are rebuilt); --force rebuilds every output regardless.
 Output per event: data/<volume_id>.json (main conference) plus
 data/<volume_id>+findings.json, +workshops.json and +all.json when non-empty;
 data/index.json lists every dataset; data/people/<letter>.json holds each
@@ -33,6 +34,7 @@ from xml.etree.ElementTree import Element  # defusedxml returns stdlib Elements
 
 import defusedxml.ElementTree as ET
 
+import history
 import ml
 from refs import PEOPLE_PATH, ROR_PATH, People, Ror, ensure_refs, load_refs
 
@@ -56,7 +58,7 @@ CORE_RANKS = {"ACL": "A*", "EMNLP": "A*", "NAACL": "A", "COLING": "B", "AACL": "
 XML_DIR = Path("xml")
 OUT_DIR = Path("data")
 # Bump when the per-volume JSON layout changes so cached outputs are rebuilt.
-SCHEMA = 11
+SCHEMA = 12
 
 # Research-topic lexicon: share of papers whose title or abstract matches.
 TOPICS = {
@@ -445,6 +447,9 @@ ML_TITLES = {"iclr": "International Conference on Learning Representations",
              "neurips": "Conference on Neural Information Processing Systems"}
 
 
+ML_EDITIONS = {**ml.EDITIONS, **history.EDITIONS}
+
+
 def build_ml(vol_ids: list[str], out_dir: Path, force: bool = False,
              refresh: bool = False) -> list[dict]:
     """Build ICLR, ICML and NeurIPS editions; returns their index entries.
@@ -452,21 +457,23 @@ def build_ml(vol_ids: list[str], out_dir: Path, force: bool = False,
     People are linked across every edition, so the build always reads all exports, and one
     changed source rebuilds every requested edition."""
     ensure_refs()
-    sources = [*ml.ensure_exports(refresh), ROR_PATH]
+    sources = [*ml.ensure_exports(refresh), *history.sources(), ROR_PATH]
     cached = [_fresh(out_dir / f"{v}.json", sources) for v in vol_ids]
     if not force and all(d is not None for d in cached):
         print(f"{len(vol_ids)} ML editions: up to date, skipped")
         return [_index_entry(d) for d in cached if d is not None]
-    editions, people = ml.load_editions(refs()[1])
+    editions, people = ml.load_editions(refs()[1], history.load_editions())
     out_dir.mkdir(exist_ok=True)
     entries = []
     for vol_id in vol_ids:
-        conf, year = ml.EDITIONS[vol_id]
-        records, excluded = editions[vol_id]
+        conf, year = ML_EDITIONS[vol_id]
+        records, excluded, identified = editions[vol_id]
         label = ml.LABELS[conf]
         data = aggregate(vol_id, label, year, "main", f"{ML_TITLES[conf]} ({label} {year})",
                          records, excluded, family="ml",
-                         resolve=lambda _, key: (key, *people[key]))
+                         resolve=lambda _, key: (key, *people[key]), identified=identified)
+        data["source"] = (history.source(conf, year) if vol_id in history.EDITIONS
+                          else f"{conf}.cc")
         out_path = out_dir / f"{vol_id}.json"
         out_path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")),
                             encoding="utf-8")
@@ -478,9 +485,11 @@ def build_ml(vol_ids: list[str], out_dir: Path, force: bool = False,
 
 def aggregate(out_id: str, conference: str, year: int, scope: str, title: str,
               records: list[dict], excluded: int = 0, family: str = "acl",
-              resolve: Callable[[str, str], tuple[str, str, bool]] | None = None) -> dict:
+              resolve: Callable[[str, str], tuple[str, str, bool]] | None = None,
+              identified: bool = True) -> dict:
     """Dataset of one volume. `resolve` maps an author mention (name, ID) to (person key,
-    display name, ambiguous); by default the Anthology people registry does."""
+    display name, ambiguous); by default the Anthology people registry does. Without
+    `identified` the keys stand for distinct names, and there are no statistics of people."""
     people, ror = refs()
     resolve = resolve or people.resolve
     papers = []
@@ -610,6 +619,7 @@ def aggregate(out_id: str, conference: str, year: int, scope: str, title: str,
         "scope": scope,
         "conference": conference,
         "family": family,
+        "people": identified,
         "year": year,
         "title": title,
         "papers": papers,
@@ -660,12 +670,15 @@ def aggregate(out_id: str, conference: str, year: int, scope: str, title: str,
             "industry_only_share": round(industry_only / typed, 4) if typed else None,
             "academia_only_share": round(academia_only / typed, 4) if typed else None,
             "shared_name_records": sum(1 for r in per_author.values()
-                                       if keys_per_name[r["name"]] > 1),
-            "top1pct_author_slot_share": round(sum(counts[:top1]) / author_slots, 4),
-            "one_paper_author_share": round(sizes[1] / len(per_author), 4),
-            "collab_components": len(comps),
-            "largest_component_share": round(comps[0] / len(per_author), 4),
-            "papers_per_author_dist": {str(k): sizes[k] for k in sorted(sizes)},
+                                       if keys_per_name[r["name"]] > 1) if identified else None,
+            "top1pct_author_slot_share": (round(sum(counts[:top1]) / author_slots, 4)
+                                          if identified else None),
+            "one_paper_author_share": round(sizes[1] / len(per_author), 4) if identified else None,
+            "collab_components": len(comps) if identified else None,
+            "largest_component_share": (round(comps[0] / len(per_author), 4)
+                                        if identified else None),
+            "papers_per_author_dist": ({str(k): sizes[k] for k in sorted(sizes)}
+                                       if identified else {}),
             "authors_per_paper_dist": {str(k): team_sizes[k] for k in sorted(team_sizes)},
             "track_dist": dict(tracks.most_common()),
             "topics": {k: round(topic_hits[k] / n_papers, 4) for k in TOPICS},
@@ -682,6 +695,7 @@ def _index_entry(data: dict) -> dict:
         "scope": data["scope"],
         "conference": data["conference"],
         "family": data["family"],
+        "people": data["people"],
         "core_rank": CORE_RANKS.get(data["conference"]),
         "year": data["year"],
         "papers": s["papers"],
@@ -726,10 +740,12 @@ def build_cross(entries: list[dict], out_dir: Path) -> None:
     """Cross-volume outputs, from the per-dataset JSONs.
 
     - newcomer_share on each index entry: share of its people absent from every
-      earlier-year dataset of the same family (*CL or ML) and scope (earliest year: None);
+      earlier-year dataset of the same family (*CL or ML) and scope (earliest year, and the
+      first ML edition of a conference with identified people: None);
       newcomer_first_author_share: share of its papers whose first author is such a newcomer;
       returning_share: share of the previous edition's people (same conference and scope)
       who are in this one (first edition: None).
+      Editions without identified people have none of these and do not count for the others.
     - data/people/<shard>.json: per-person history across tracked events, from
       the main/Findings/workshops datasets (positions: first, last, other; and
       awarded papers). ML people are in ml-<shard>.json.
@@ -774,6 +790,8 @@ def build_cross(entries: list[dict], out_dir: Path) -> None:
                                                    "venues": []})
             rec["venues"].append([e["event"], e["year"], e["conference"], e["scope"],
                                   x["papers"], x["first_author_papers"]])
+        if not e["people"]:
+            continue
         last = Counter(p["authors"][-1] for p in d["papers"] if len(p["authors"]) > 1)
         awarded = Counter(k for p in d["papers"] if p.get("award") for k in p["authors"])
         for a in d["authors"]:
@@ -787,13 +805,19 @@ def build_cross(entries: list[dict], out_dir: Path) -> None:
 
     for family, scope in sorted({(e["family"], e["scope"]) for e in entries}):
         group = [e for e in entries if (e["family"], e["scope"]) == (family, scope)]
+        for e in group:
+            if not e["people"]:
+                e["newcomer_share"] = e["newcomer_first_author_share"] = e["returning_share"] = None
+        group = [e for e in group if e["people"]]
         first_year = min((e["year"] for e in group), default=0)
         for e in group:
             prev = max((o for o in group if o["conference"] == e["conference"]
                         and o["year"] < e["year"]), key=lambda o: o["year"], default=None)
             e["returning_share"] = (round(len(keys[prev["id"]] & keys[e["id"]])
                                           / len(keys[prev["id"]]), 4) if prev else None)
-            if e["year"] == first_year:
+            # A conference's first edition with known people has nobody of its own to compare
+            # with. *CL editions are all known, so there it really is the first edition.
+            if e["year"] == first_year or (family == "ml" and prev is None):
                 e["newcomer_share"] = e["newcomer_first_author_share"] = None
                 continue
             seen = set().union(*(keys[o["id"]] for o in group if o["year"] < e["year"]))
@@ -862,7 +886,7 @@ def main() -> None:
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     force = "--force" in sys.argv
     refresh = "--refresh" in sys.argv
-    vol_ids = args or [v for vols in VOLUMES.values() for v in vols] + list(ml.EDITIONS)
+    vol_ids = args or [v for vols in VOLUMES.values() for v in vols] + list(ML_EDITIONS)
 
     XML_DIR.mkdir(exist_ok=True)
     # Migrate the original single-volume file into xml/.
@@ -872,9 +896,9 @@ def main() -> None:
 
     if refresh:
         ensure_refs(refresh_people=True)
-    entries = [e for v in vol_ids if v not in ml.EDITIONS
+    entries = [e for v in vol_ids if v not in ML_EDITIONS
                for e in build_event(v, XML_DIR, OUT_DIR, force, refresh)]
-    if ml_ids := [v for v in vol_ids if v in ml.EDITIONS]:
+    if ml_ids := [v for v in vol_ids if v in ML_EDITIONS]:
         entries += build_ml(ml_ids, OUT_DIR, force, refresh)
     build_cross(entries, OUT_DIR)
     entries.sort(key=lambda e: (e["conference"], -e["year"], SCOPES.index(e["scope"])))
