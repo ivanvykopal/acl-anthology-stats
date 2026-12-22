@@ -27,7 +27,7 @@ SITES = tuple(LABELS)  # also the order in which a person's key ID is chosen
 EDITIONS = {f"{y}.{c}": (c, y) for c in SITES for y in range(2026, 2019, -1)}
 
 VIRTUAL_DIR = Path("virtual")
-USER_AGENT = "acl-stats (+https://github.com/ivanvykopal/acl-anthology-stats)"
+USER_AGENT = "nlp-ml-conference-stats (+https://github.com/ivanvykopal/nlp-ml-conference-stats)"
 ALLOWED_HOSTS = {"iclr.cc", "icml.cc", "neurips.cc", "proceedings.mlr.press", "papers.nips.cc",
                  "mlanthology.org"}
 BIBS = {"2026.icml": "https://proceedings.mlr.press/v306/assets/bib/bibliography.bib"}
