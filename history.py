@@ -53,7 +53,7 @@ _STUDENT, _OUT = "Outstanding Student Paper Award", "Outstanding Paper Award"
 AWARDS: dict[str, tuple[str, list[tuple[str, str]]]] = {
     "2016.iclr": ("https://iclr.cc/archive/www/2016.html", [
         (_BEST, "Neural Programmer-Interpreters"),
-        (_BEST, ("Deep Compression: Compressing Deep Neural Networks with Pruning, Trained "
+        (_BEST, ("Deep Compression: Compressing Deep Neural Network with Pruning, Trained "
                  "Quantization and Huffman Coding"))]),
     "2017.iclr": ("https://iclr.cc/archive/www/doku.php%3Fid=iclr2017:schedule.html", [
         (_BEST, "Understanding deep learning requires rethinking generalization"),
@@ -133,8 +133,9 @@ AWARDS: dict[str, tuple[str, list[tuple[str, str]]]] = {
         (_HON, "Learning sparse representations of High dimensional data on large scale dictionaries"),
         (_HON, "The Manifold Tangent Classifier")]),
     "2012.neurips": (_NIPS_AWARDS.format(2012), [
-        (_STUDENT, ("No voodoo here! Learning discrete graphical models via inverse covariance "
-                    "estimation")),
+        # Listed there under its submission title, "No voodoo here! Learning discrete ...".
+        (_STUDENT, ("Structure estimation for discrete graphical models: Generalized covariance "
+                    "matrices and their inverses")),
         (_STUDENT, "Discriminative Learning of Sum-Product Networks"),
         (_HON, "On the (Non-)existence of Convex, Calibrated Surrogate Losses for Ranking"),
         (_HON, ("Spectral Learning of General Weighted Automata via Constrained Matrix "
@@ -168,6 +169,7 @@ AWARDS: dict[str, tuple[str, list[tuple[str, str]]]] = {
 PAUSE = 1.0               # seconds between requests to a host
 RETRY_AFTER = (15, 60)    # waits before giving a failing page another try
 SAVE_EVERY = 25
+MIN_ABSTRACT = 60         # characters
 
 INDEX_ENTRY = re.compile(r"<a\s([^>]*)>((?:(?!</a>).)*)</a>\s*<span class=\"?paper-authors(?:-inline)?"
                          r"\"?>(.*?)</span>", re.DOTALL)
@@ -290,14 +292,28 @@ def download(conf: str, year: int) -> None:
                 url = (p["url"].replace("/hash/", "/file/").replace("-Abstract", "-Metadata")
                        .replace(".html", ".json"))
                 page = _fetch(url)
-                p.update(parse_metadata(page) if page else {"abstract": "", "award": []})
+                details = parse_metadata(page) if page else {"abstract": "", "award": []}
+                if not details.get("authors"):
+                    details["authors"] = p["authors"]  # as in the index, without institutions
+                p.update(details)
             else:
                 p.update(abstract=parse_abstract(_fetch(p["url"]) or ""), award=[])
             if i % SAVE_EVERY == SAVE_EVERY - 1:
                 _write(part, papers)
+        if conf == "neurips":
+            add_missing_authors(papers, year)
     finally:
         _write(part, papers)
     _replace(part, path)
+
+
+def add_missing_authors(papers: list[dict], year: int) -> None:
+    """Fill in NeurIPS papers whose own site lists no authors (one a year in 2016-2019)."""
+    if missing := [p for p in papers if not p["authors"]]:
+        index = parse_index(_fetch(f"{ANTHOLOGY}/neurips/{year}/") or "", ANTHOLOGY)
+        authors = {norm(p["title"]): p["authors"] for p in index}
+        for p in missing:
+            p["authors"] = authors.get(norm(p["title"]), [])
 
 
 def load(conf: str, year: int) -> list[dict]:
@@ -343,7 +359,9 @@ def to_papers(raw: list[dict], talks: dict[str, set[str]]) -> list[dict]:
         t = norm(p["title"])
         track = next((k for k, titles in talks.items() if t in titles),
                      "poster" if talks else "unspecified")
-        out.append({"id": i, "title": p["title"], "aliases": {t}, "abstract": p["abstract"],
+        # Shorter texts are placeholders ("Abstract Unavailable") or scraps of the paper.
+        abstract = p["abstract"] if len(p["abstract"]) >= MIN_ABSTRACT else ""
+        out.append({"id": i, "title": p["title"], "aliases": {t}, "abstract": abstract,
                     "url": p["url"], "track": track, "award": list(p["award"]),
                     "authors": [(name, inst, None) for name, inst in p["authors"]]})
     return out
