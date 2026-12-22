@@ -66,7 +66,7 @@ class Parsers(unittest.TestCase):
 
 
 class Papers(unittest.TestCase):
-    RAW = ({"title": "Plans & Vectors", "authors": [["Ada Lovelace", "MIT"]], "abstract": "x",
+    RAW = ({"title": "Plans & Vectors", "authors": [["Ada Lovelace", "MIT"]], "abstract": "x" * 80,
             "url": "u", "award": ["Best Paper"]},
            {"title": "Other", "authors": [["Bo Li", None]], "abstract": "", "url": "v", "award": []},
            {"title": "Preface", "authors": [], "abstract": "", "url": "w", "award": []})
@@ -74,10 +74,16 @@ class Papers(unittest.TestCase):
     def test_records_have_the_shape_of_select_papers(self):
         papers = history.to_papers(self.RAW, {"oral": {"plans vectors"}, "spotlight": set()})
         self.assertEqual(papers[0], {
-            "id": 0, "title": "Plans & Vectors", "aliases": {"plans vectors"}, "abstract": "x",
+            "id": 0, "title": "Plans & Vectors", "aliases": {"plans vectors"}, "abstract": "x" * 80,
             "url": "u", "track": "oral", "award": ["Best Paper"],
             "authors": [("Ada Lovelace", "MIT", None)]})
         self.assertEqual([p["track"] for p in papers], ["oral", "poster"])  # no authors: no paper
+
+    def test_placeholder_abstracts_count_as_missing(self):
+        raw = [{**self.RAW[0], "abstract": a} for a in ("Abstract Unavailable", "1 Introduction",
+                                                       "We study plans. " * 6)]
+        self.assertEqual([bool(p["abstract"]) for p in history.to_papers(raw, {})],
+                         [False, False, True])
 
     def test_type_not_recorded(self):
         self.assertEqual({p["track"] for p in history.to_papers(self.RAW, {})}, {"unspecified"})
@@ -131,6 +137,27 @@ class Download(unittest.TestCase):
         self.assertEqual(calls, [b])
         papers = history.load("neurips", 2010)
         self.assertEqual([p["abstract"] for p in papers], ["We study plans & vectors."] * 2)
+
+    def test_keeps_index_authors_when_metadata_has_none(self):
+        base = "https://papers.nips.cc/paper_files/paper/2019"
+        meta = json.dumps({"abstract": "x", "award": [], "authors": []})
+        pages = {base: NIPS_INDEX, f"{base}/file/00ab-Metadata.json": meta,
+                 f"{base}/file/00cd-Metadata.json": meta}
+        with self.serve(pages, []):
+            history.download("neurips", 2019)
+        self.assertEqual([p["authors"] for p in history.load("neurips", 2019)],
+                         [[["Coline Devin", None], ["Daniel Geng", None]], [["Ada Lovelace", None]]])
+
+    def test_authors_missing_on_the_site_come_from_ml_anthology(self):
+        index = self.INDEX.replace("Coline Devin, Daniel Geng", "")
+        pages = {self.BASE: index, f"{self.BASE}/hash/00ab-Abstract.html": NIPS_PAGE,
+                 f"{self.BASE}/hash/00cd-Abstract.html": NIPS_PAGE,
+                 "https://mlanthology.org/neurips/2010/":
+                     ANTHOLOGY_INDEX.replace("2D Fields", "Plans &amp; Vectors")}
+        with self.serve(pages, []):
+            history.download("neurips", 2010)
+        self.assertEqual([p["authors"] for p in history.load("neurips", 2010)],
+                         [[["Jun Zhu", None], ["Zaiqing Nie", None]], [["Ada Lovelace", None]]])
 
     def test_save_waits_for_a_locked_file(self):
         # Windows refuses to replace a file another program is reading.
