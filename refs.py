@@ -17,6 +17,7 @@ import sys
 import unicodedata
 import zipfile
 from collections import defaultdict
+from itertools import chain, pairwise
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -134,9 +135,9 @@ COUNTRY_ALIASES = {
 }
 
 
-# Common short or research-lab forms that no ROR name covers -> a name ROR knows. Tried only
-# after the exact and loose lookups. "Swiss Federal Institute of Technology" without a city is
-# left out: it can be ETH Zurich or EPFL.
+# Common short or research-lab forms that no ROR name covers -> a name ROR knows. Tried last,
+# so they never replace a direct match. "Swiss Federal Institute of Technology" without a city
+# is left out: it can be ETH Zurich or EPFL.
 ALIASES = {norm(alias): name for name, aliases in {
     "Massachusetts Institute of Technology": ["MIT"],
     "Purdue University West Lafayette": ["Purdue University"],
@@ -250,7 +251,7 @@ class Ror:
         for ids in (self.exact.get(n), self.lax.get(loose(n))):
             if ids and (hit := self._pick(ids)):
                 return hit
-        return self._lookup(ALIASES[n]) if n in ALIASES else None
+        return None
 
     def match(self, aff: str) -> tuple[str, str | None, str | None] | None:
         """(institution, country code|None, sector|None), or None for non-affiliations like "NA".
@@ -266,7 +267,12 @@ class Ror:
             # "X, X" duplicates are common in the XML; collapse them for display.
             clean = ", ".join(dict.fromkeys(segs)) or aff.strip()
             parts = segs + [p.strip() for s in segs for p in s.split(" and ") if " and " in s]
-            result = next((h for c in [aff] + parts if (h := self._lookup(c))), None)
+            pairs = chain(pairwise(segs), pairwise([p for s in segs for p in s.split(" and ")]))
+            # Only when no part is a ROR name: a campus split off by a comma ("University of
+            # Maryland" + "Baltimore County"), then the aliases.
+            tries = ([aff, *parts], (f"{a}, {b}" for a, b in pairs),
+                     (ALIASES[n] for c in [aff, *parts] if (n := norm(c)) in ALIASES))
+            result = next((h for c in chain(*tries) if (h := self._lookup(c))), None)
             if result is None:
                 m = self.country_re.search(norm(aff))
                 result = (clean, self.countries[m.group(1)] if m else None, None)
