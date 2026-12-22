@@ -1,14 +1,186 @@
-"""ICLR, ICML and NeurIPS editions from the conferences' "virtual site" JSON exports."""
+"""ICLR, ICML and NeurIPS editions from the conferences' "virtual site" JSON exports.
+
+virtual/ caches, per edition, the export (<conf>-<year>.json) and the awards page
+(<conf>-<year>-awards.html), plus the PMLR bibliography that supplies the abstracts missing
+from the ICML 2026 export. Missing files are downloaded on demand.
+"""
 from __future__ import annotations
 
 import html
+import http.client
+import json
 import re
+import sys
 from collections import defaultdict
+from collections.abc import Callable
+from pathlib import Path
 from typing import NamedTuple
+from urllib.parse import urlsplit
 
-from refs import norm
+from refs import Ror, norm
 
-SITES = ("iclr", "icml", "neurips")  # also the order in which a person's key ID is chosen
+LABELS = {"iclr": "ICLR", "icml": "ICML", "neurips": "NeurIPS"}
+SITES = tuple(LABELS)  # also the order in which a person's key ID is chosen
+EDITIONS = {f"{y}.{c}": (c, y) for c in SITES for y in range(2026, 2019, -1)}
+
+VIRTUAL_DIR = Path("virtual")
+ALLOWED_HOSTS = {"iclr.cc", "icml.cc", "neurips.cc", "proceedings.mlr.press"}
+BIBS = {"2026.icml": "https://proceedings.mlr.press/v306/assets/bib/bibliography.bib"}
+
+# Awards of the ICLR editions whose awards page is empty (2020 gave no paper awards).
+CURATED_AWARDS = {
+    # https://www.qbitai.com/2021/04/22700.html, from the ICLR 2021 announcement
+    "2021.iclr": [("Outstanding Paper", t) for t in (
+        ("Beyond Fully-Connected Layers with Quaternions: Parameterization of Hypercomplex "
+         "Multiplications with $1/n$ Parameters"),
+        "Complex Query Answering with Neural Link Predictors",
+        "EigenGame: PCA as a Nash Equilibrium",
+        "Learning Mesh-Based Simulation with Graph Networks",
+        "Neural Synthesis of Binaural Speech From Mono Audio",
+        "Optimal Rates for Averaged Stochastic Gradient Descent under Neural Tangent Kernel Regime",
+        "Rethinking Architecture Selection in Differentiable NAS",
+        "Score-Based Generative Modeling through Stochastic Differential Equations")],
+    # https://blog.iclr.cc/2025/04/22/announcing-the-outstanding-paper-awards-at-iclr-2025/
+    "2025.iclr": [("Outstanding Paper", t) for t in (
+        "Safety Alignment Should be Made More Than Just a Few Tokens Deep",
+        "Learning Dynamics of LLM Finetuning",
+        "AlphaEdit: Null-Space Constrained Model Editing for Language Models")]
+    + [("Honorable Mention", t) for t in (
+        "Data Shapley in One Training Run",
+        "SAM 2: Segment Anything in Images and Videos",
+        "Faster Cascades via Speculative Decoding")],
+    # https://blog.iclr.cc/2026/04/23/announcing-the-iclr-2026-outstanding-papers/
+    "2026.iclr": [
+        ("Outstanding Paper", "Transformers are Inherently Succinct"),
+        ("Outstanding Paper", "LLMs Get Lost In Multi-Turn Conversation"),
+        ("Honorable Mention", ("The Polar Express: Optimal Matrix Sign Methods and their "
+                               "Application to the Muon Algorithm"))],
+}
+
+
+def _get(url: str) -> bytes:
+    """HTTPS GET pinned to ALLOWED_HOSTS, following redirects only among them."""
+    for _ in range(5):
+        u = urlsplit(url)
+        if u.scheme != "https" or u.netloc not in ALLOWED_HOSTS:
+            raise OSError(f"refusing to fetch {url}")
+        conn = http.client.HTTPSConnection(u.netloc, timeout=120)
+        try:
+            conn.request("GET", u.path + (f"?{u.query}" if u.query else ""),
+                         headers={"User-Agent": "acl-stats"})
+            resp = conn.getresponse()
+            if resp.status in (301, 302, 303, 307, 308):
+                loc = resp.getheader("Location", "")
+                url = f"https://{u.netloc}{loc}" if loc.startswith("/") else loc
+                continue
+            if resp.status != 200:
+                raise OSError(f"HTTP {resp.status} for {url}")
+            return resp.read()
+        finally:
+            conn.close()
+    raise OSError(f"too many redirects for {url}")
+
+
+def _is_export(data: bytes) -> bool:
+    try:
+        return bool(json.loads(data)["results"])
+    except (ValueError, KeyError, TypeError):
+        return False
+
+
+def _sources() -> list[tuple[Path, str, Callable[[bytes], bool]]]:
+    """(cache file, URL, content check) of every source."""
+    out: list[tuple[Path, str, Callable[[bytes], bool]]] = []
+    for c, y in EDITIONS.values():
+        out.append((VIRTUAL_DIR / f"{c}-{y}.json",
+                    f"https://{c}.cc/static/virtual/data/{c}-{y}-orals-posters.json", _is_export))
+        out.append((VIRTUAL_DIR / f"{c}-{y}-awards.html",
+                    f"https://{c}.cc/virtual/{y}/awards_detail",
+                    lambda data: b"Successful Page Load" in data))
+    for vol, url in BIBS.items():
+        if vol in EDITIONS:
+            c, y = EDITIONS[vol]
+            out.append((VIRTUAL_DIR / f"{c}-{y}.bib", url, lambda data: b"@InProceedings" in data))
+    return out
+
+
+def ensure_exports(refresh: bool = False) -> list[Path]:
+    """Download missing source files, or all of them with `refresh`; returns their paths.
+
+    A file is replaced only by valid, different content, so unchanged data keeps outputs fresh."""
+    VIRTUAL_DIR.mkdir(exist_ok=True)
+    paths = []
+    for path, url, valid in _sources():
+        paths.append(path)
+        if path.exists() and not refresh:
+            continue
+        print(f"downloading {url} ...")
+        try:
+            data = _get(url)
+        except (OSError, http.client.HTTPException) as exc:
+            raise RuntimeError(f"cannot download {url}: {exc}") from exc
+        if not valid(data):
+            raise RuntimeError(f"unexpected content at {url}; {path} left as it was")
+        if not path.exists() or path.read_bytes() != data:
+            tmp = path.with_suffix(".tmp")
+            tmp.write_bytes(data)
+            tmp.replace(path)
+    return paths
+
+
+def bib_abstracts(bib: str) -> dict[str, str]:
+    """Normalised title -> abstract of a PMLR bibliography (the abstract is the last field)."""
+    out = {}
+    for entry in bib.split("@InProceedings")[1:]:
+        title = re.search(r"\btitle\s*=\s*\{(.*?)\},\s*\n", entry, re.DOTALL)
+        abstract = re.search(r"\babstract\s*=\s*\{(.*)\}\s*\}\s*$", entry, re.DOTALL)
+        if title and abstract:
+            out[norm(re.sub(r"[{}]", "", title[1]))] = _clean(re.sub(r"[{}]", "", abstract[1]))
+    return out
+
+
+def institution_key(ror: Ror, aff: str | None) -> str | None:
+    """What makes two affiliations the same: the ROR institution, else the text as written."""
+    hit = ror.match(aff) if aff else None
+    if not hit:
+        return None
+    name, _, sector = hit
+    return name if sector else norm(name) or None
+
+
+def load_editions(ror: Ror) -> tuple[dict[str, tuple[list[dict], int]], dict[str, tuple[str, bool]]]:
+    """Every edition from the cache, with people linked across all of them.
+
+    Returns edition id -> (records, excluded count) and person key -> (name, ambiguous).
+    Records have the shape of stats.parse_papers; the author ID is the person key."""
+    editions = {}
+    mentions, slots = [], []  # slots: the author list each mention belongs to
+    for vol, (conf, year) in EDITIONS.items():
+        stem = VIRTUAL_DIR / f"{conf}-{year}"
+        data = json.loads(stem.with_suffix(".json").read_text(encoding="utf-8"))
+        papers, excluded = select_papers(data["results"], conf, year)
+        awards = parse_awards(Path(f"{stem}-awards.html").read_text(encoding="utf-8"))
+        for name, title in attach_awards(papers, awards + CURATED_AWARDS.get(vol, [])):
+            print(f"{vol}: no paper for award {name!r}: {title}", file=sys.stderr)
+        if vol in BIBS:
+            found = bib_abstracts(stem.with_suffix(".bib").read_text(encoding="utf-8"))
+            for p in papers:
+                p["abstract"] = p["abstract"] or next(
+                    (found[t] for t in sorted(p["aliases"]) if t in found), "")
+        for p in papers:
+            authors, p["authors"] = p["authors"], []
+            for pos, (name, aff, pid) in enumerate(authors):
+                if name:
+                    mentions.append(Mention(conf, year, p["id"], pos, name,
+                                            institution_key(ror, aff), pid))
+                    slots.append((p["authors"], aff))
+        editions[vol] = (papers, excluded)
+    people = {}
+    for m, (authors, aff), (key, name, ambiguous) in zip(mentions, slots, link_people(mentions),
+                                                         strict=True):
+        authors.append((m.name, aff, key))
+        people[key] = (name, ambiguous)
+    return editions, people
 
 # Venue tracks named in an OpenReview source URL. Everything else hosted there (journal
 # papers, blog posts, reproducibility reports) is not a conference paper.
@@ -57,7 +229,19 @@ def _presentation(group: list[dict], has_oral: bool) -> str:
     return "poster" if decision.strip() else "unspecified"
 
 
-def select_papers(records: list[dict], conf: str) -> tuple[list[dict], int]:
+def _paper_url(group: list[dict], conf: str, year: int) -> str:
+    """The paper's OpenReview or proceedings page, else its page on the conference site."""
+    for field in ("paper_url", "paper_pdf_url"):
+        for r in group:
+            url = r.get(field) or ""
+            if url.startswith("http") and not PLACEHOLDER_URL.search(url):
+                u = urlsplit(url)
+                return u._replace(scheme="https", path=u.path.replace("//", "/")).geturl()
+    r = group[0]
+    return f"https://{conf}.cc/virtual/{year}/{r['eventtype'].lower()}/{r['id']}"
+
+
+def select_papers(records: list[dict], conf: str, year: int) -> tuple[list[dict], int]:
     """(papers, excluded count) of one export.
 
     A paper can appear as several records: its poster, a spotlight talk with the same title,
@@ -85,15 +269,12 @@ def select_papers(records: list[dict], conf: str) -> tuple[list[dict], int]:
         if track is None:
             excluded += 1
             continue
-        url = r.get("paper_url") or ""
-        if not url or PLACEHOLDER_URL.search(url):
-            url = f"https://{conf}.cc{r['virtualsite_url']}"
         papers.append({
             "id": r["id"],
             "title": _clean(r["name"]),
             "aliases": {t} | oral_titles[t],
             "abstract": _clean(r.get("abstract")),
-            "url": url,
+            "url": _paper_url(group, conf, year),
             "track": _presentation(group, bool(oral_titles[t])) if track == "main" else track,
             "award": [],
             "authors": [(_clean(a["fullname"]), _clean(a.get("institution")) or None, a.get("id"))

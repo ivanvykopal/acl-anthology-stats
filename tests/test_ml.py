@@ -1,7 +1,12 @@
 """Tests for ml.py: paper selection, awards, person linking and edition loading."""
+import json
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 import ml
+from refs import Ror
 
 
 def rec(rid, name, **kw):
@@ -16,22 +21,22 @@ def source(conf, track):
     return f"https://openreview.net/group?id={conf}/{track}"
 
 
-def tracks(records, conf="iclr"):
-    return [p["track"] for p in ml.select_papers(records, conf)[0]]
+def tracks(records, conf="iclr", year=2025):
+    return [p["track"] for p in ml.select_papers(records, conf, year)[0]]
 
 
 class SelectPapers(unittest.TestCase):
     def test_oral_marks_poster(self):
         papers, excluded = ml.select_papers(
             [rec(1, "Old Title", decision="Accept"),
-             rec(2, "New Title", eventtype="Oral", related_events_ids=[1])], "iclr")
+             rec(2, "New Title", eventtype="Oral", related_events_ids=[1])], "iclr", 2025)
         self.assertEqual([(p["title"], p["track"], p["aliases"]) for p in papers],
                          [("Old Title", "oral", {"old title", "new title"})])
         self.assertEqual(excluded, 0)
 
     def test_session_header_is_not_a_paper(self):
         self.assertEqual(ml.select_papers([rec(1, "Oral Presentations", eventtype="Oral")],
-                                          "icml"), ([], 0))
+                                          "icml", 2022), ([], 0))
 
     def test_merges_repeated_titles(self):
         self.assertEqual(tracks([rec(1, "A  Title", decision="Accept"),
@@ -59,7 +64,7 @@ class SelectPapers(unittest.TestCase):
                 "neurips2026-bridging-the-future"]
         records = [rec(i, f"Paper {i}", sourceurl=s) for i, s in enumerate(srcs)]
         self.assertEqual(ml.select_papers([*records, rec(9, "Lightning Talks 4B-1")],
-                                          "neurips"), ([], 6))
+                                          "neurips", 2022), ([], 6))
 
     def test_iclr_2023_labels(self):
         self.assertEqual(tracks([rec(1, "A", decision="Accept: notable-top-5%"),
@@ -73,16 +78,34 @@ class SelectPapers(unittest.TestCase):
     def test_url_falls_back_to_virtual_site(self):
         for bad in (None, "https://openreview.net/forum?id=2025-Oral--3792-1b8c5011"):
             with self.subTest(bad):
-                papers, _ = ml.select_papers([rec(1, "A", paper_url=bad)], "iclr")
+                papers, _ = ml.select_papers([rec(1, "A", paper_url=bad)], "iclr", 2025)
                 self.assertEqual(papers[0]["url"], "https://iclr.cc/virtual/2025/poster/1")
         papers, _ = ml.select_papers(
-            [rec(1, "A", paper_url="https://openreview.net/forum?id=x")], "iclr")
+            [rec(1, "A", paper_url="https://openreview.net/forum?id=x")], "iclr", 2025)
         self.assertEqual(papers[0]["url"], "https://openreview.net/forum?id=x")
+
+    def test_link_when_the_export_has_no_link_fields(self):
+        r = rec(7, "A")
+        del r["virtualsite_url"], r["paper_url"]  # ICLR 2020-2022, ICML 2020, NeurIPS 2021
+        papers, _ = ml.select_papers([r], "iclr", 2020)
+        self.assertEqual(papers[0]["url"], "https://iclr.cc/virtual/2020/poster/7")
+
+    def test_link_from_any_record_of_the_paper(self):
+        papers, _ = ml.select_papers(
+            [rec(1, "A", eventtype="Spotlight"),
+             rec(2, "A", paper_url="https://openreview.net/forum?id=x")], "neurips", 2022)
+        self.assertEqual(papers[0]["url"], "https://openreview.net/forum?id=x")
+
+    def test_link_from_proceedings_field(self):
+        papers, _ = ml.select_papers(
+            [rec(1, "A", paper_pdf_url="http://proceedings.neurips.cc//paper_files/a.html")],
+            "neurips", 2020)
+        self.assertEqual(papers[0]["url"], "https://proceedings.neurips.cc/paper_files/a.html")
 
     def test_unescapes_html(self):
         papers, _ = ml.select_papers([rec(1, "A &amp; B", authors=[
             {"id": 1, "fullname": "Ada", "institution": "Xi&#x27;an Jiaotong University"}])],
-            "iclr")
+            "iclr", 2025)
         self.assertEqual(papers[0]["title"], "A & B")
         self.assertEqual(papers[0]["authors"], [("Ada", "Xi'an Jiaotong University", 1)])
 
@@ -175,6 +198,78 @@ class LinkPeople(unittest.TestCase):
         out = ml.link_people([M("iclr", 2025, 1, "Zico Kolter", "A", 1),
                               M("iclr", 2023, 1, "J Kolter", "A", 1)])
         self.assertEqual(out, [("zico-kolter~iclr-1", "Zico Kolter", False)] * 2)
+
+
+class StubRor(Ror):
+    """Knows one institution; others are kept as written, like Ror.match does."""
+    def __init__(self):
+        pass
+    def match(self, aff):
+        if aff == "None":
+            return None
+        return ("MIT", "US", "education") if aff == "MIT" else (aff, None, None)
+
+
+class Loading(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        for name, value in [("VIRTUAL_DIR", self.dir),
+                            ("EDITIONS", {"2026.icml": ("icml", 2026)})]:
+            p = mock.patch.object(ml, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def write(self, records, awards="", bib=""):
+        (self.dir / "icml-2026.json").write_text(json.dumps({"results": records}), encoding="utf-8")
+        (self.dir / "icml-2026-awards.html").write_text(awards, encoding="utf-8")
+        (self.dir / "icml-2026.bib").write_text(bib, encoding="utf-8")
+
+    def test_bad_download_keeps_cache(self):
+        self.write([rec(1, "A")])
+        before = (self.dir / "icml-2026.json").read_bytes()
+        with (mock.patch.object(ml, "_get", return_value=b"<!doctype html>"),
+              self.assertRaisesRegex(RuntimeError, r"icml\.cc/static/virtual/data/icml-2026")):
+            ml.ensure_exports(refresh=True)
+        self.assertEqual((self.dir / "icml-2026.json").read_bytes(), before)
+
+    def test_blank_author_dropped(self):
+        self.write([rec(1, "A", authors=[
+            {"id": 5, "fullname": " ", "institution": "MIT"},
+            {"id": 6, "fullname": "Ada Lovelace", "institution": "MIT"}])])
+        editions, people = ml.load_editions(StubRor())
+        records, excluded = editions["2026.icml"]
+        self.assertEqual(records[0]["authors"],
+                         [("Ada Lovelace", "MIT", "ada-lovelace~icml-6")])
+        self.assertEqual(people, {"ada-lovelace~icml-6": ("Ada Lovelace", False)})
+        self.assertEqual(excluded, 0)
+
+    def test_missing_abstracts_filled(self):
+        self.write([rec(1, "TUR-DPO: Better Tuning"), rec(2, "Other")], bib="""
+@InProceedings{a26,
+  title = \t {{TUR}-{DPO}: Better Tuning},
+  author = {Abas, Abdulhady},
+  abstract = \t {We {tune}
+ things.}
+}
+@InProceedings{b26,
+  title = \t {Unrelated},
+  abstract = \t {No.}
+}
+""")
+        records = ml.load_editions(StubRor())[0]["2026.icml"][0]
+        self.assertEqual([r["abstract"] for r in records], ["We tune things.", ""])
+
+    def test_awards_attached(self):
+        self.write([rec(1, "Two")], awards=Awards.PAGE)
+        records = ml.load_editions(StubRor())[0]["2026.icml"][0]
+        self.assertEqual(records[0]["award"], ["Outstanding Paper Award"])
+
+    def test_non_affiliation_never_links(self):
+        self.write([rec(i, f"P{i}", authors=[
+            {"id": None, "fullname": "Yang Liu", "institution": "None"}]) for i in (1, 2)])
+        self.assertEqual(len(ml.load_editions(StubRor())[1]), 2)
 
 
 if __name__ == "__main__":

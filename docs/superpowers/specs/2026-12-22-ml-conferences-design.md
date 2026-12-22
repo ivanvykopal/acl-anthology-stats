@@ -35,7 +35,7 @@ Checking all 21 exports showed three things the chat proposal got wrong:
    people from 2023 on; earlier mentions need evidence-based matching.
 2. **"Same name plus shared institution or co-author" is too loose.** Measured against the
    2023+ IDs, it gets about 10% of matched pairs wrong. The rule is now institution only.
-3. **ICLR 2026 also lacks abstracts.** They are on proceedings.iclr.cc, one page per paper.
+3. **ICLR 2026 also lacks abstracts.** They are only on proceedings.iclr.cc, one page per paper.
 
 ## Approaches considered
 
@@ -111,7 +111,9 @@ newcomer shares at most 2.1 points higher. Rules, in order:
   `spotlight` or `poster`; `unspecified` when the export has no decision and no oral or
   spotlight marker (most of 2020). ICLR 2023 "notable-top-5%" is `oral` and "notable-top-25%"
   is `spotlight`; ICML 2022 "Long Presentation" is `oral`.
-- Paper URL: `paper_url` when it is a real link, else the virtual-site page.
+- Paper URL: `paper_url` or `paper_pdf_url` when it is a real link, else the virtual-site page.
+- The NeurIPS 2021 export leaves out that year's Datasets & Benchmarks track, so its papers are
+  missing from the site.
 
 ### Affiliations
 
@@ -123,9 +125,10 @@ newcomer shares at most 2.1 points higher. Rules, in order:
 
 ### Topics
 
-Same `TOPICS` keywords over title + abstract. Missing abstracts: ICML 2026 from PMLR volume 306
-(one file; 6,365 of its titles match), ICLR 2026 from proceedings.iclr.cc (5,351 pages, fetched
-once and cached). NeurIPS 2026 has none published, so its topics use titles only. A new
+Same `TOPICS` keywords over title + abstract. ICML 2026 abstracts come from PMLR volume 306 (one
+file, covering 97% of the papers). ICLR 2026 and NeurIPS 2026 use titles only: NeurIPS has no
+abstracts published, and ICLR's would take 5,351 page requests to servers that stopped answering
+during the build (changed while building; Semantic Scholar has only 32% of them). A new
 `abstract_coverage` field lets the site flag any edition under 50%.
 
 ### Awards
@@ -151,8 +154,8 @@ once and cached). NeurIPS 2026 has none published, so its topics use titles only
 ## Constraints
 
 - Python 3 stdlib + `defusedxml` at build time; no frontend build step.
-- Downloads only from `iclr.cc`, `icml.cc`, `neurips.cc`, `proceedings.iclr.cc` and
-  `proceedings.mlr.press`, host-pinned like `refs._get`.
+- Downloads only from `iclr.cc`, `icml.cc`, `neurips.cc` and `proceedings.mlr.press`,
+  host-pinned like `refs._get`.
 - No stated licence was found for the exports. The site publishes derived statistics plus
   titles, names and links, not abstracts.
 
