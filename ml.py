@@ -2,7 +2,8 @@
 
 virtual/ caches, per edition, the export (<conf>-<year>.json) and the awards page
 (<conf>-<year>-awards.html), plus the PMLR bibliography that supplies the abstracts missing
-from the ICML 2026 export. Missing files are downloaded on demand.
+from the ICML 2026 export and ICLR 2020's own paper list, which has the OpenReview ids.
+Missing files are downloaded on demand.
 """
 from __future__ import annotations
 
@@ -26,6 +27,10 @@ EDITIONS = {f"{y}.{c}": (c, y) for c in SITES for y in range(2026, 2019, -1)}
 VIRTUAL_DIR = Path("virtual")
 ALLOWED_HOSTS = {"iclr.cc", "icml.cc", "neurips.cc", "proceedings.mlr.press"}
 BIBS = {"2026.icml": "https://proceedings.mlr.press/v306/assets/bib/bibliography.bib"}
+
+# The ICLR 2020 export has no paper links, and unlike other editions its paper pages are gone.
+FORUMS = {"2020.iclr": "https://iclr.cc/virtual_2020/papers.json"}
+FORUMS_FALLBACK = "https://iclr.cc/virtual/2020/papers.html"
 
 # Awards of the ICLR editions whose awards page is empty (2020 gave no paper awards).
 CURATED_AWARDS = {
@@ -88,6 +93,19 @@ def _is_export(data: bytes) -> bool:
         return False
 
 
+def _forums(data: bytes | str) -> dict[str, str]:
+    """Normalised title -> OpenReview page, from a conference's papers.json."""
+    return {norm(_clean(p["content"]["title"])): f"https://openreview.net/forum?id={p['forum']}"
+            for p in json.loads(data)}
+
+
+def _is_forums(data: bytes) -> bool:
+    try:
+        return bool(_forums(data))
+    except (ValueError, KeyError, TypeError):
+        return False
+
+
 def _sources() -> list[tuple[Path, str, Callable[[bytes], bool]]]:
     """(cache file, URL, content check) of every source."""
     out: list[tuple[Path, str, Callable[[bytes], bool]]] = []
@@ -101,6 +119,10 @@ def _sources() -> list[tuple[Path, str, Callable[[bytes], bool]]]:
         if vol in EDITIONS:
             c, y = EDITIONS[vol]
             out.append((VIRTUAL_DIR / f"{c}-{y}.bib", url, lambda data: b"@InProceedings" in data))
+    for vol, url in FORUMS.items():
+        if vol in EDITIONS:
+            c, y = EDITIONS[vol]
+            out.append((VIRTUAL_DIR / f"{c}-{y}-forums.json", url, _is_forums))
     return out
 
 
@@ -167,6 +189,11 @@ def load_editions(ror: Ror) -> tuple[dict[str, tuple[list[dict], int]], dict[str
             for p in papers:
                 p["abstract"] = p["abstract"] or next(
                     (found[t] for t in sorted(p["aliases"]) if t in found), "")
+        if vol in FORUMS:
+            forums = _forums(Path(f"{stem}-forums.json").read_text(encoding="utf-8"))
+            for p in papers:
+                p["url"] = next((forums[t] for t in sorted(p["aliases"]) if t in forums),
+                                FORUMS_FALLBACK)
         for p in papers:
             authors, p["authors"] = p["authors"], []
             for pos, (name, aff, pid) in enumerate(authors):
@@ -302,7 +329,10 @@ def link_people(mentions: list[Mention]) -> list[tuple[str, str, bool]]:
     that pair, it links nothing: its ID-less mentions share one "ambiguous" record.
     """
     # Work in a fixed order so that the result does not depend on the input order.
-    order = sorted(range(len(mentions)), key=lambda i: mentions[i][:4])
+    def when(i: int) -> tuple[int, str, int, int]:
+        m = mentions[i]
+        return m.year, m.site, m.record, m.pos
+    order = sorted(range(len(mentions)), key=when)
     node_of: dict[tuple, int] = {}  # (site, pid) -> node
     members: list[list[int]] = []   # node -> its mentions, in order
     where = [0] * len(mentions)     # mention -> node

@@ -4,6 +4,18 @@ import unittest
 import refs
 
 
+class Pick(unittest.TestCase):
+    def test_choice_does_not_depend_on_set_order(self):
+        ror = refs.Ror.__new__(refs.Ror)  # no dump needed
+        # id -> (name, country, has parent, children, sector); same country, none a subsidiary
+        ror.orgs = {"b": ("Lab B", "JP", False, 0, "company"),
+                    "a": ("Lab A", "JP", False, 0, "company"),
+                    "c": ("Group HQ", "JP", False, 3, "company")}
+        self.assertEqual({ror._pick(ids)[0] for ids in (["a", "b"], ["b", "a"])}, {"Lab A"})
+        self.assertEqual({ror._pick(ids)[0] for ids in (["a", "b", "c"], ["c", "b", "a"])},
+                         {"Group HQ"})
+
+
 @unittest.skipUnless(refs.ROR_PATH.exists(), "needs ref/ror.zip (python stats.py downloads it)")
 class Aliases(unittest.TestCase):
     @classmethod
