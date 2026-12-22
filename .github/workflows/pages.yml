@@ -15,11 +15,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       # Static site: index.html + prebuilt data/ JSON; nothing to build.
@@ -35,5 +32,14 @@ jobs:
           path: _site
           # Since v4 dotfiles are left out by default; keep .nojekyll in the artifact.
           include-hidden-files: true
+
+  # Separate job: right after the upload, deploy-pages may not find the artifact yet.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v5
