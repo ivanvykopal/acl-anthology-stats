@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>*CL conference statistics · ACL Anthology</title>
-<meta name="description" content="Papers, authors, institutions, countries and trends of the *CL conferences, built from the ACL Anthology.">
+<title>NLP &amp; ML conference statistics</title>
+<meta name="description" content="Papers, authors, institutions, countries and trends of the *CL conferences (ACL Anthology) and of ICLR, ICML and NeurIPS.">
 <script>
   // Apply the saved theme before first paint (no flash); "auto" follows the OS setting.
   try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}
@@ -101,6 +101,8 @@
   .nav-home:hover { background:var(--surface); color:var(--fg); }
   .nav-home[aria-current=page] { background:var(--accent-soft); color:var(--accent-strong); }
   .nav-group { margin-bottom:1rem; }
+  .nav-fam { margin:1.1rem .6rem .5rem; padding-bottom:.25rem; border-bottom:1px solid var(--border);
+    color:var(--muted); font-size:.78rem; font-weight:600; }
   .nav-conf, .nav-vol { color:var(--fg); text-decoration:none; }
   .nav-conf:hover, .nav-vol:hover { color:var(--fg); }
   .nav-conf { display:flex; justify-content:space-between; width:100%; border:0; background:none;
@@ -129,7 +131,8 @@
   .page-h .full-title { color:var(--muted); font-size:.9rem; margin:0; max-width:80ch; }
   .lede { font-size:1.08rem; max-width:72ch; margin:.75rem 0 0; }
   .muted { color:var(--muted); }
-  .scopes { display:inline-flex; gap:2px; margin-top:1rem; padding:3px; border-radius:10px;
+  .scopes[hidden] { display:none; }
+  .scopes:not([hidden]) { display:inline-flex; gap:2px; margin-top:1rem; padding:3px; border-radius:10px;
     background:var(--surface); flex-wrap:wrap; }
   .scope { border:0; background:none; font-size:.88rem; font-weight:600; color:var(--muted);
     padding:.35rem .8rem; border-radius:8px; cursor:pointer; }
@@ -174,6 +177,7 @@
   details.panel-box[open] > summary { margin-bottom:.8rem; }
 
   /* Generated facts on Home */
+  .facts-h { margin:1.2rem 0 .2rem; font-size:1rem; }
   .facts { list-style:none; margin:0; padding:0; display:grid; gap:.1rem; }
   .facts li { display:grid; grid-template-columns:1.6rem 1fr; padding:.55rem 0;
     border-bottom:1px solid var(--border); max-width:90ch; }
@@ -332,6 +336,7 @@
   @media (max-width:640px) {
     .topbar { gap:.5rem; padding:0 .75rem; }
     .brand span:not(.mark) { display:none; }
+    .brand .mark { font-size:1rem; width:min-content; white-space:normal; }
     .theme button { padding:.3rem .5rem; font-size:.78rem; }
     h1 { font-size:1.4rem; }
   }
@@ -341,9 +346,9 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="topbar">
   <button class="menu-btn" id="menu-btn" aria-controls="sidebar" aria-expanded="false">Browse</button>
-  <a class="brand" href="#" aria-label="*CL conference statistics, home">
-    <span class="mark" aria-hidden="true">*CL</span>
-    <span>Conference statistics<small>from the ACL Anthology</small></span>
+  <a class="brand" href="#" aria-label="NLP and ML conference statistics, home">
+    <span class="mark" aria-hidden="true">NLP&nbsp;&amp; ML</span>
+    <span>Conference statistics<small>ACL Anthology · ICLR · ICML · NeurIPS</small></span>
   </a>
   <div class="search" role="search">
     <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M11 11l3.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
@@ -367,7 +372,7 @@
   <main id="main" tabindex="-1">
     <section id="view-home" aria-labelledby="home-h">
       <div class="page-h">
-        <h1 id="home-h">How the *CL conferences are changing</h1>
+        <h1 id="home-h">How NLP and ML conferences are changing</h1>
         <p class="lede" id="home-lede"></p>
       </div>
       <div class="cards" id="home-cards"></div>
@@ -379,14 +384,14 @@
       </section>
       <section class="panel-box" aria-labelledby="facts-h">
         <h2 id="facts-h">What has changed</h2>
-        <p class="sub" id="facts-sub"></p>
-        <ul class="facts" id="facts"></ul>
+        <div id="facts"></div>
       </section>
       <section class="panel-box" aria-labelledby="cmp-h">
         <h2 id="cmp-h">Compare conferences</h2>
         <p class="takeaway" id="cmp-take"></p>
         <div class="controls">
           <label>Measure <select id="cmp-metric"></select></label>
+          <label>Conferences <select id="cmp-family"><option value="">All</option></select></label>
           <label>Papers in <select id="cmp-scope"></select></label>
           <label>Years <select id="cmp-from"></select></label>
         </div>
@@ -485,7 +490,7 @@
           <th data-k="name" scope="col">Name</th>
           <th class="num" data-k="papers" scope="col">Papers</th>
           <th class="num" data-k="first" scope="col">As first author</th>
-          <th class="num" data-k="awards" scope="col" title="Papers in this edition with an Anthology award tag">Awards</th>
+          <th class="num" data-k="awards" scope="col" title="Papers in this edition with an award">Awards</th>
           <th class="num" data-k="ncoauth" scope="col">Co-authors</th>
         </tr></thead>
         <tbody id="rows"></tbody>
@@ -523,7 +528,7 @@
           <th class="num" data-ik="papers" scope="col">Papers</th>
           <th class="num" data-ik="share" scope="col">Share of papers</th>
           <th class="num" data-ik="first" scope="col">As first author</th>
-          <th class="num" data-ik="awards" scope="col" title="Papers with an Anthology award tag">Awards</th>
+          <th class="num" data-ik="awards" scope="col" title="Papers with an award">Awards</th>
           <th class="num" data-ik="lead" scope="col" title="Share of its papers with a first author from it">Leads</th>
           <th class="num" data-ik="last" scope="col">As last author</th>
           <th class="num" data-ik="solo" scope="col" title="Share of its papers with no other institution">On its own</th>
@@ -639,8 +644,7 @@
     </section>
 
     <section id="view-topics" role="tabpanel" aria-labelledby="tab-topics" hidden>
-      <div class="note">Topics come from keyword matches in titles and abstracts; a paper can match
-        several topics.</div>
+      <div class="note" id="topics-note"></div>
       <div class="grid2">
         <section class="panel-box">
           <h2>Research topics</h2>
@@ -664,8 +668,7 @@
       </section>
       <section class="panel-box">
         <h2>Every edition</h2>
-        <p class="sub">Open a year for its authors, institutions and awards. Industry, institution and
-          country figures need affiliations, which the Anthology records only for recent editions.</p>
+        <p class="sub" id="conf-table-sub"></p>
         <div class="table-wrap"><table id="conf-table"></table></div>
       </section>
       <section class="panel-box">
@@ -784,7 +787,7 @@ let INST_HIST = null;     // Promise of data/institutions.json, loaded on first 
 const PEOPLE_SHARDS = new Map();  // shard letter -> Promise<{key: person history}>
 
 /* Disambiguating line for a person whose name is shared with other records. */
-const whoLine = a => a.affiliations[0] || (a.id ? `ID ${a.id}` : 'no Anthology ID');
+const whoLine = a => a.affiliations[0] || (isMl(a.key) ? 'no affiliation' : a.id ? `ID ${a.id}` : 'no Anthology ID');
 
 const REGION = new Intl.DisplayNames(['en'], { type: 'region' });
 const countryName = cc => { try { return REGION.of(cc); } catch { return cc; } };
@@ -805,13 +808,41 @@ const CONF_COLORS = ['--c1', '--c2', '--c3', '--c4', '--c5', '--c6'];
 // Series past six reuse the colours with a dash pattern; lines also carry direct labels.
 const seriesColor = i => `var(${CONF_COLORS[i % CONF_COLORS.length]})`;
 const seriesDash = i => ['', '7 4', '2 4'][Math.floor(i / CONF_COLORS.length) % 3];
-// Conferences ordered by CORE rank (from the index), then name; unranked ones last.
+/* The two data sources. Newcomers and people are tracked separately in each. */
+const FAMILIES = {
+  acl: { label: '*CL conferences', short: '*CL',
+    tracked: 'an earlier tracked *CL conference',
+    editionsSub: 'Open a year for its authors, institutions and awards. Industry, institution and ' +
+      'country figures need affiliations, which the Anthology records only for recent editions.',
+    awards: 'Anthology award tags', noAwards: 'The ACL Anthology has no award tags',
+    missingAwards: 'No award data in the Anthology', awardNote: 'carry an award tag in the ACL Anthology',
+    awardGaps: 'the Anthology does not record every award',
+    abstracts: 'Older editions rarely have abstracts in the Anthology, so their topics come from titles only and read low.' },
+  ml: { label: 'ML conferences', short: 'ML',
+    tracked: 'an earlier ICLR, ICML or NeurIPS (tracked since 2020)',
+    editionsSub: 'Open a year for its authors, institutions and awards. Data starts in 2020, so there is no ' +
+      'newcomer share for 2020 and those of the next years read high.',
+    awards: 'the awards announced by the conference', noAwards: 'There are no paper awards on record',
+    missingAwards: 'No paper awards on record', awardNote: 'have an award announced by the conference',
+    awardGaps: 'the conference pages may not list every award', abstracts: '' },
+};
+const familyOf = conf => FAMILIES[INDEX.find(e => e.conference === conf)?.family] || FAMILIES.acl;
+// Person keys of the ML conferences are "<name>~<source>"; Anthology keys never have an inner "~".
+const isMl = key => key.indexOf('~', 1) > 0;
+// ML editions whose abstracts are not available: topics match titles only, so they are not
+// comparable with the other editions.
+const titleOnly = e => e?.family === 'ml' && e.abstract_coverage < 0.5;
+const EDITION_NOTES = { '2021.neurips':
+  'The source leaves out the Datasets & Benchmarks track of this year.' };
+// Conferences grouped by family, then by CORE rank (from the index) and name; unranked last.
 const RANK_ORDER = ['A*', 'A', 'B', 'C'];
 const coreRank = conf => INDEX.find(e => e.conference === conf)?.core_rank ?? null;
 const rankPos = conf => { const i = RANK_ORDER.indexOf(coreRank(conf)); return i < 0 ? RANK_ORDER.length : i; };
+const familyPos = conf => Object.values(FAMILIES).indexOf(familyOf(conf));
 const conferences = () => [...new Set(INDEX.map(e => e.conference))]
-  .sort((a, b) => rankPos(a) - rankPos(b) || a.localeCompare(b));
+  .sort((a, b) => familyPos(a) - familyPos(b) || rankPos(a) - rankPos(b) || a.localeCompare(b));
 const confColor = conf => seriesColor(conferences().indexOf(conf));
+const confDash = conf => seriesDash(conferences().indexOf(conf));
 const SCOPE_LABELS = { main: 'Main conference', findings: 'Findings', workshops: 'Workshops',
   all: 'Whole event' };
 const byScope = scope => INDEX.filter(e => (e.scope || 'main') === scope);
@@ -830,7 +861,9 @@ const SECTOR_NOTE = 'Sectors come from the Research Organization Registry (ROR) 
 const TRACK_LABELS = { long: 'Long', main: 'Main', short: 'Short', findings: 'Findings',
   demo: 'Demos', demos: 'Demos', srw: 'Student RW', industry: 'Industry',
   tutorials: 'Tutorials', tutorial: 'Tutorials', 1: 'Single track',
-  'shared-task': 'Shared tasks' };
+  'shared-task': 'Shared tasks',
+  oral: 'Oral', spotlight: 'Spotlight', poster: 'Poster', unspecified: 'Not recorded',
+  'datasets-benchmarks': 'Datasets & Benchmarks', position: 'Position' };
 const AWARD_LABELS = { best: 'Best paper', outstanding: 'Outstanding paper',
   area: 'Area chair / SAC', honorable: 'Honorable mention', theme: 'Theme',
   resource: 'Resource', social_impact: 'Social impact', demo: 'Demo', student: 'Student',
@@ -1106,9 +1139,11 @@ const METRICS = [
   { key: 'avg_authors_per_paper', label: 'Authors per paper (average)', f: v => v.toFixed(1) },
   { key: 'single_author_share', label: 'Single-author papers', f: share1, pct: true },
   { key: 'newcomer_share', label: 'Authors new to the tracked conferences', f: share0, pct: true,
-    note: 'Authors with no paper in any tracked conference of an earlier year (same paper group: main, Findings or workshops).' },
+    note: 'Authors with no paper in an earlier year at any tracked conference of the same group (*CL or ML) and ' +
+      'paper group (main, Findings or workshops). ML conferences are tracked since 2020, so their first years read high.' },
   { key: 'newcomer_first_author_share', label: 'Papers with a newcomer as first author', f: share0, pct: true,
-    note: 'Papers whose first author has no paper in any tracked conference of an earlier year.' },
+    note: 'Papers whose first author has no paper in an earlier year at any tracked conference of the same group ' +
+      '(*CL or ML). ML conferences are tracked since 2020, so their first years read high.' },
   { key: 'returning_share', label: 'Authors of the previous edition who publish again', f: share0, pct: true,
     note: 'Share of the previous edition\'s authors with a paper in this edition.' },
   { key: 'findings_share', label: 'Findings share of accepted papers', f: share0, pct: true,
@@ -1137,8 +1172,10 @@ const COVERAGE_NOTE = 'Editions where under 30% of author slots have a known aff
 function metricFor(key) {
   if (key.startsWith('topic:')) {
     const t = key.slice(6);
-    return { key, label: `Papers on ${t}`, f: share0, pct: true, get: e => e.topics?.[t] ?? null,
-      note: 'Keyword matches in titles and abstracts; older editions rarely have abstracts in the Anthology, so they read low.' };
+    return { key, label: `Papers on ${t}`, f: share0, pct: true,
+      get: e => titleOnly(e) ? null : e.topics?.[t] ?? null,
+      note: 'Keyword matches in titles and abstracts; older *CL editions rarely have abstracts in the Anthology, ' +
+        `so they read low.${titleOnlyNote(INDEX)}` };
   }
   if (key.startsWith('country:')) {
     const cc = key.slice(8);
@@ -1147,6 +1184,11 @@ function metricFor(key) {
   }
   return METRICS.find(m => m.key === key) || METRICS[0];
 }
+// Sentence naming the title-only editions among eds, or "".
+const titleOnlyNote = eds => {
+  const out = eds.filter(titleOnly).map(e => `${e.conference} ${e.year}`);
+  return out.length ? ` Left out because no abstracts are available: ${listJoin(out)}.` : '';
+};
 const metricValue = (m, e) => !e || (m.gate && !m.gate(e)) ? null : m.get ? m.get(e) : e[m.key] ?? null;
 
 function buildMetricSelects() {
@@ -1165,6 +1207,8 @@ function buildMetricSelects() {
   fill($('cmp-metric'), true);
   fill($('conf-metric'), true);
   $('conf-metric').value = 'unique_authors';
+  $('cmp-family').append(...Object.entries(FAMILIES).filter(([f]) => INDEX.some(e => e.family === f))
+    .map(([f, { label }]) => el('option', { value: f, text: label })));
   $('cmp-scope').replaceChildren(...Object.entries(SCOPE_LABELS).map(([s, l]) => el('option', { value: s, text: l })));
   const maxY = Math.max(...INDEX.map(e => e.year)), minY = Math.min(...INDEX.map(e => e.year));
   const spans = [[`Last 10 years (${maxY - 9}–${maxY})`, maxY - 9], [`Last 25 years (${maxY - 24}–${maxY})`, maxY - 24],
@@ -1201,7 +1245,7 @@ function setCrumbs(items) {
     c.append(href ? el('a', { href, text }) : el('span', { 'aria-current': 'page', text }));
   });
 }
-const setDocTitle = t => { document.title = `${t ? `${t} · ` : ''}*CL conference statistics`; };
+const setDocTitle = t => { document.title = `${t ? `${t} · ` : ''}NLP & ML conference statistics`; };
 // Moves focus to the new page heading after in-app navigation (not on first load).
 let navigated = false;
 function focusHeading(h) {
@@ -1221,7 +1265,12 @@ function buildNav() {
     if (!groups.has(e.conference)) groups.set(e.conference, []);
     groups.get(e.conference).push(e);
   }
+  let family = null;
   for (const conf of conferences().filter(c => groups.has(c))) {
+    if (familyOf(conf) !== family) {
+      family = familyOf(conf);
+      nav.append(el('h2', { class: 'nav-fam', text: family.label }));
+    }
     const vols = groups.get(conf);
     const sorted = [...vols].sort((a, b) => b.year - a.year);
     const rank = coreRank(conf);
@@ -1230,7 +1279,7 @@ function buildNav() {
       el('span', {}, conf, rank ? el('span', { class: 'rank', title: 'CORE rank (ICORE2026)', text: rank }) : ''),
       el('small', { text: `${sorted[sorted.length - 1].year}–${sorted[0].year}` }));
     if (mode === 'conf' && confMode === conf) confLink.setAttribute('aria-current', 'page');
-    const g = el('div', { class: 'nav-group' }, confLink);
+    const g = el('div', { class: 'nav-group', 'data-conf': conf }, confLink);
     // A selected edition outside the latest NAV_LIMIT keeps its group open.
     if (mode === 'vol' && navAutoId !== currentId
         && sorted.findIndex(e => e.id === currentId) >= NAV_LIMIT) {
@@ -1252,7 +1301,7 @@ function buildNav() {
       more.addEventListener('click', () => {
         if (open) NAV_EXPANDED.delete(conf); else NAV_EXPANDED.add(conf);
         buildNav();
-        nav.querySelector(`.nav-group:nth-child(${conferences().filter(c => groups.has(c)).indexOf(conf) + 1}) .nav-more`)?.focus();
+        nav.querySelector(`[data-conf="${conf}"] .nav-more`)?.focus();
       });
       g.append(more);
     }
@@ -1312,7 +1361,8 @@ function renderHome() {
   const total = scoped.reduce((t, e) => t + e.papers, 0);
   const inY = INDEX.filter(e => e.year === Y && (e.scope === 'main' || e.scope === 'findings'));
   $('home-lede').textContent = `${fmt(main.length)} editions of ${listJoin(confs)} from ${Y0} to ${Y}, ` +
-    `with ${fmt(total)} papers in the main conferences, Findings and co-located workshops. ` +
+    `with ${fmt(total)} papers. The *CL conferences include Findings and co-located workshops; ` +
+    'ICLR, ICML and NeurIPS cover the main conference since 2020. ' +
     'Pick a conference to see every edition, or a year to see its authors, institutions and awards.';
   const card = (label, value, hint) => el('div', { class: 'card' },
     el('span', { class: 'label', text: label }), el('b', { text: value }),
@@ -1320,9 +1370,9 @@ function renderHome() {
   $('home-cards').replaceChildren(
     card('Conference series', fmt(confs.length), listJoin(confs)),
     card('Editions', fmt(main.length), `${Y0}–${Y}`),
-    card('Papers, all years', fmt(total), 'main, Findings and workshops'),
+    card('Papers, all years', fmt(total), 'including *CL Findings and workshops'),
     card(`Papers in ${Y}`, fmt(inY.reduce((t, e) => t + e.papers, 0)),
-      `main and Findings, ${listJoin([...new Set(inY.map(e => e.conference))])}`));
+      `main and Findings, ${plural(new Set(inY.map(e => e.conference)).size, 'conference')}`));
   renderGlance();
   renderFacts();
   renderCompare();
@@ -1339,9 +1389,16 @@ function renderGlance() {
     el('thead', {}, el('tr', {}, ...heads.map((h, i) => el('th', { scope: 'col', class: i > 1 && i !== 4 ? 'num' : '', text: h })))));
   const body = el('tbody');
   const rows = conferences().map(c => editions(c)).filter(eds => eds.length)
-    .sort((a, b) => b[b.length - 1].papers - a[a.length - 1].papers);
+    .sort((a, b) => familyPos(a[0].conference) - familyPos(b[0].conference)
+      || b[b.length - 1].papers - a[a.length - 1].papers);
+  let family = null;
   for (const eds of rows) {
     const L = eds[eds.length - 1], P = eds[eds.length - 2];
+    if (familyOf(L.conference) !== family) {
+      family = familyOf(L.conference);
+      body.append(el('tr', {}, el('th', { scope: 'colgroup', colspan: heads.length,
+        style: { position: 'static', background: 'none', paddingTop: '1rem' }, text: family.label })));
+    }
     const g = P?.papers ? L.papers / P.papers - 1 : null;
     const f = INDEX.find(x => x.event === L.event && x.scope === 'findings');
     const recent = eds.filter(e => e.year > L.year - 25);
@@ -1363,10 +1420,17 @@ function renderGlance() {
   tbl.append(body);
 }
 
-/* "What has changed": all main conferences of the latest year against about ten years earlier,
-   series pooled and weighted by papers. Every sentence is skipped when its data is missing. */
+/* "What has changed", one list per family: pooling both would show the arrival of the ML
+   conferences in 2020 as a trend. */
 function renderFacts() {
-  const main = byScope('main');
+  $('facts').replaceChildren(...Object.entries(FAMILIES).flatMap(([family, { label }]) => {
+    const main = byScope('main').filter(e => e.family === family);
+    return main.length ? [el('h3', { class: 'facts-h', text: label }), ...familyFacts(main)] : [];
+  }));
+}
+/* The family's main conferences of the latest year against about ten years earlier, series
+   pooled and weighted by papers. Every sentence is skipped when its data is missing. */
+function familyFacts(main) {
   const years = [...new Set(main.map(e => e.year))].sort((a, b) => a - b);
   const Y = years[years.length - 1];
   const Yb = years.reduce((b, y) => Math.abs(y - (Y - 10)) < Math.abs(b - (Y - 10)) ? y : b, years[0]);
@@ -1376,7 +1440,8 @@ function renderFacts() {
   // Size: the largest edition, and the latest growth of each series.
   const largest = main.reduce((b, e) => e.papers > b.papers ? e : b);
   add(0, `The largest main conference so far is ${largest.conference} ${largest.year}, with ${fmt(largest.papers)} papers.`);
-  const growth = conferences().map(c => { const eds = editions(c); return [eds[eds.length - 1], eds[eds.length - 2]]; })
+  const growth = [...new Set(main.map(e => e.conference))]
+    .map(c => { const eds = editions(c); return [eds[eds.length - 1], eds[eds.length - 2]]; })
     .filter(([L, P]) => L && P?.papers).map(([L, P]) => ({ L, P, g: L.papers / P.papers - 1 }))
     .sort((a, b) => b.g - a.g);
   if (growth.length) add(growth[0].g, `Latest editions: ${growth.map(({ L, P, g }) =>
@@ -1389,7 +1454,7 @@ function renderFacts() {
   };
   cmp('Authors per paper, on average', e => e.avg_authors_per_paper, v => v.toFixed(1), (a, b) => signedPct(a / b - 1));
   cmp('Single-author papers', e => e.single_author_share, share0, (a, b) => ppChange(a - b));
-  cmp('Authors with no paper at an earlier tracked conference', e => e.newcomer_share, share0, (a, b) => ppChange(a - b));
+  cmp(`Authors with no paper at ${familyOf(main[0].conference).tracked}`, e => e.newcomer_share, share0, (a, b) => ppChange(a - b));
   cmp('Papers with a newcomer as first author', e => e.newcomer_first_author_share, share0, (a, b) => ppChange(a - b));
   cmp('Authors of the previous edition who published again', e => e.returning_share, share0, (a, b) => ppChange(a - b));
   // Affiliation-based facts start at the first year with enough data.
@@ -1424,17 +1489,21 @@ function renderFacts() {
   const yF = years.find(y => fShare(y) != null);
   if (yF != null && fShare(Y) != null) add(yF < Y ? fShare(Y) - fShare(yF) : 0,
     `Findings share of accepted papers: ${yF < Y ? `${pct(fShare(yF), 0)} in ${yF}, ` : ''}${pct(fShare(Y), 0)} in ${Y}.`);
-  $('facts-sub').textContent = `Main conferences of ${Y} against ${Yb}, all series together and weighted ` +
+  return [el('p', { class: 'sub', text: `Main conferences of ${Y} against ${Yb}, all series together and weighted ` +
     'by papers.' + (yAff != null && yAff > Yb ? ` Affiliation data starts in ${yAff}, so industry and ` +
-      `country figures compare with ${yAff}.` : '');
-  $('facts').replaceChildren(...facts.map(([d, text]) => el('li', {},
-    el('span', { class: 'ic', 'aria-hidden': 'true', text: arrow(Math.abs(d) < 0.005 ? 0 : d) }), el('span', { text }))));
+      `country figures compare with ${yAff}.` : '') }),
+  el('ul', { class: 'facts' }, ...facts.map(([d, text]) => el('li', {},
+    el('span', { class: 'ic', 'aria-hidden': 'true', text: arrow(Math.abs(d) < 0.005 ? 0 : d) }), el('span', { text }))))];
 }
 
 function renderCompare() {
+  const family = $('cmp-family').value;
+  // The ML conferences only have main-conference papers.
+  $('cmp-scope').disabled = family === 'ml';
+  if (family === 'ml') $('cmp-scope').value = 'main';
   const m = metricFor($('cmp-metric').value), scope = $('cmp-scope').value, from = +$('cmp-from').value;
-  const confs = conferences();
-  const series = confs.map(c => ({ name: c, color: confColor(c),
+  const confs = conferences().filter(c => !family || familyOf(c) === FAMILIES[family]);
+  const series = confs.map(c => ({ name: c, color: confColor(c), dash: confDash(c),
     points: editions(c, scope).filter(e => e.year >= from).map(e => [e.year, metricValue(m, e)]) }));
   const latest = confs.map(c => editions(c, scope).filter(e => metricValue(m, e) != null).pop()).filter(Boolean)
     .sort((a, b) => metricValue(m, b) - metricValue(m, a));
@@ -1522,13 +1591,14 @@ function selectConference(conf) {
     sum('workshops') ? card('Workshop papers, all years', fmt(sum('workshops'))) : null,
     card('Largest event', fmt(totalOf(peak)), `${peak}, all paper groups`),
   ].filter(Boolean));
+  $('conf-table-sub').textContent = familyOf(conf).editionsSub;
   const old = main.filter(e => e.year <= L.year - 10).pop();
   const f = n(L.year, 'findings');
   $('lede').textContent = `${conf} ${L.year} accepted ${fmt(L.papers)} main-conference papers` +
     (g == null ? '' : `, ${signedPct(g)} compared with ${P.year}`) +
     (old ? `, and ${(L.papers / old.papers).toFixed(1)}× as many as in ${old.year}` : '') +
     (f ? `, plus ${fmt(f)} in Findings` : '') + '.' +
-    (L.newcomer_share != null ? ` ${pct(L.newcomer_share, 0)} of its authors had no paper at an earlier tracked conference` +
+    (L.newcomer_share != null ? ` ${pct(L.newcomer_share, 0)} of its authors had no paper at ${familyOf(conf).tracked}` +
       (L.returning_share != null && P ? `, and ${pct(L.returning_share, 0)} of the ${P.year} authors published again.` : '.') : '');
 
   const scopes = ['main', 'findings', 'workshops'];
@@ -1539,9 +1609,10 @@ function selectConference(conf) {
     points: years.map(y => [y, n(y, s)]).filter(p => p[1] != null) })), { label: `${conf} accepted papers per year` });
 
   const tbl = $('conf-table');
-  const heads = [['Year'], ['Main'], ['Findings'], ['Workshops'], ['Whole event'],
+  const multi = INDEX.some(e => e.conference === conf && e.scope !== 'main');  // has Findings or workshops
+  const heads = [['Year'], ['Main'], ...(multi ? [['Findings'], ['Workshops'], ['Whole event']] : []),
     ['Change', 'Main papers vs the previous edition'], ['Authors', 'Main-conference authors'],
-    ['Authors / paper'], ['Newcomers', 'Authors with no paper at an earlier tracked conference'],
+    ['Authors / paper'], ['Newcomers', `Authors with no paper at ${familyOf(conf).tracked}`],
     ['Newcomer-led', 'Papers with a newcomer as first author'],
     ['Returning', 'Authors of the previous edition who published again'],
     ['Industry author', 'Papers with at least one industry author'],
@@ -1560,8 +1631,9 @@ function selectConference(conf) {
     const first = rows.get(y).main || rows.get(y).all;
     body.append(el('tr', {},
       el('td', {}, first ? el('a', { href: `#${first.id}`, text: String(y) }) : String(y)),
-      link('main', fmt(n(y, 'main') ?? 0)), link('findings', fmt(n(y, 'findings') ?? 0)),
-      link('workshops', fmt(n(y, 'workshops') ?? 0)), link('all', fmt(totalOf(y))),
+      link('main', fmt(n(y, 'main') ?? 0)),
+      ...(multi ? [link('findings', fmt(n(y, 'findings') ?? 0)),
+        link('workshops', fmt(n(y, 'workshops') ?? 0)), link('all', fmt(totalOf(y)))] : []),
       cell(metricValue(METRICS[1], rows.get(y).main), v => signedPct(v)),
       cell(m.unique_authors), cell(m.avg_authors_per_paper, v => v.toFixed(2)),
       cell(m.newcomer_share, share0), cell(m.newcomer_first_author_share, share0),
@@ -1587,12 +1659,13 @@ function selectConference(conf) {
 const TREND_SPAN = 5;
 function topicTrends(host, sub, eds, conf, what) {
   host.textContent = '';
+  const left = titleOnlyNote(eds);
+  eds = eds.filter(e => !titleOnly(e));
   if (!eds.length) { sub.textContent = 'No editions.'; return; }
   const last = eds[eds.length - 1], base = eds[Math.max(0, eds.length - 1 - TREND_SPAN)];
   const y0 = eds[0].year, y1 = last.year, span = Math.max(y1 - y0, 1);
   sub.textContent = `${what} matching each topic's keywords, ${y0}–${y1}. Each line is scaled to its ` +
-    'own peak; hover it for a year\'s share. Older editions rarely have abstracts in the Anthology, ' +
-    'so their topics come from titles only and read low.';
+    `own peak; hover it for a year's share. ${familyOf(conf).abstracts}${left}`;
   const W = 300, H = 30, P = 2;
   const X = y => (y - y0) / span * W;
   const changeHead = base === last ? 'Change' : `vs ${base.year}`;
@@ -1673,10 +1746,10 @@ function renderConfTracks(conf, main) {
    without tags are listed as no data instead of getting empty columns. */
 function renderConfAwards(conf, main) {
   const tagged = main.filter(r => r.award_papers);
-  const sub = $('conf-awards-sub'), heat = $('conf-awards-heat');
+  const sub = $('conf-awards-sub'), heat = $('conf-awards-heat'), fam = familyOf(conf);
   heat.textContent = '';
   if (!tagged.length) {
-    sub.textContent = `The ACL Anthology has no award tags for any ${conf} edition.`;
+    sub.textContent = `${fam.noAwards} for any ${conf} edition.`;
     return;
   }
   // Runs of consecutive editions without award tags, e.g. "1979–1994, 1996".
@@ -1687,9 +1760,9 @@ function renderConfAwards(conf, main) {
     if (last && last.end === i - 1) { last.end = i; last.to = r.year; } else runs.push({ end: i, from: r.year, to: r.year });
   });
   const missing = runs.map(x => x.from === x.to ? `${x.from}` : `${x.from}–${x.to}`).join(', ');
-  sub.textContent = 'Main-conference awards per category from Anthology award tags; a paper can hold ' +
+  sub.textContent = `Main-conference awards per category from ${fam.awards}; a paper can hold ` +
     'several awards, so categories can sum to more than the awarded papers.' +
-    (missing ? ` No award data in the Anthology for ${missing}.` : '');
+    (missing ? ` ${fam.missingAwards} for ${missing}.` : '');
   const n = (r, c) => r.award_dist?.[c] || 0;
   const cats = Object.keys(AWARD_LABELS)
     .map(c => [c, tagged.reduce((s, r) => s + n(r, c), 0)])
@@ -1723,6 +1796,7 @@ function renderConfMetric() {
 function buildScopes() {
   const host = $('scopes');
   host.textContent = '';
+  host.hidden = DATA.family === 'ml';  // main conference only
   const event = DATA.event || DATA.id;
   for (const [scope, label] of Object.entries(SCOPE_LABELS)) {
     const e = INDEX.find(x => (x.event || x.id) === event && (x.scope || 'main') === scope);
@@ -1761,7 +1835,7 @@ function prepareDataset(d) {
     for (const b of p.authors) if (b !== a) m.set(b, (m.get(b) || 0) + 1);
   }
   for (const a of d.authors) {
-    a.id = a.ambiguous ? null : a.key.replace(/^~/, '');
+    a.id = a.ambiguous || isMl(a.key) ? null : a.key.replace(/^~/, '');
     a.coauthors = co.get(a.key);
   }
   return d;
@@ -1788,7 +1862,7 @@ async function selectVolume(id, tab = null) {
   }
   const tabChanged = tab && tab !== activeTab;
   if (tab) activeTab = tab;
-  // No award tags in the Anthology for this volume: no Awards tab.
+  // No awards on record for this volume: no Awards tab.
   $('tab-awards').hidden = !DATA.stats.award_papers;
   if ($('tab-awards').hidden && activeTab === 'awards') activeTab = 'overview';
   const same = id === currentId && mode === 'vol';
@@ -1805,7 +1879,9 @@ async function selectVolume(id, tab = null) {
     [`${DATA.year}${scopeOf() === 'main' ? '' : ` · ${SCOPE_LABELS[scopeOf()]}`}`]]);
   $('title').textContent = `${DATA.conference} ${DATA.year}: ${SCOPE_LABELS[scopeOf()].toLowerCase()}`;
   setDocTitle(`${DATA.conference} ${DATA.year}`);
-  $('src').textContent = `${DATA.title} (ACL Anthology ${DATA.id.split('+')[0]})`;
+  $('src').textContent = DATA.family === 'ml'
+    ? `${DATA.title}, from ${DATA.conference.toLowerCase()}.cc`
+    : `${DATA.title} (ACL Anthology ${DATA.id.split('+')[0]})`;
   $('lede').textContent = editionLede(DATA, me);
   focusHeading($('title'));
   AUTHORS = new Map(DATA.authors.map(a => [a.key, a]));
@@ -1869,12 +1945,13 @@ function editionLede(d, me) {
   const s = d.stats, prev = prevEdition(d);
   const parts = [`${fmt(s.papers)} papers by ${fmt(s.unique_authors)} authors` +
     (prev?.papers ? `, ${signedPct(s.papers / prev.papers - 1)} papers compared with ${prev.year}.` : '.')];
-  if (me.newcomer_share != null) parts.push(`${pct(me.newcomer_share, 0)} of the authors had no paper at an ` +
-    'earlier tracked conference' + (me.newcomer_first_author_share != null
+  if (me.newcomer_share != null) parts.push(`${pct(me.newcomer_share, 0)} of the authors had no paper at ` +
+    familyOf(d.conference).tracked + (me.newcomer_first_author_share != null
       ? `, and ${pct(me.newcomer_first_author_share, 0)} of the papers have such a newcomer as first author.` : '.'));
   if (me.returning_share != null && prev) parts.push(`${pct(me.returning_share, 0)} of the ${prev.year} authors published here again.`);
   if (affOk(s) && s.industry_share != null) parts.push(`${pct(s.industry_share, 0)} of the papers with a known ` +
     'affiliation have an industry author.');
+  if (EDITION_NOTES[d.id]) parts.push(EDITION_NOTES[d.id]);
   return parts.join(' ');
 }
 
@@ -1889,7 +1966,7 @@ function renderOverview() {
     ['Authors per paper', s.avg_authors_per_paper, prev?.avg_authors_per_paper, v => v.toFixed(1), 'abs',
       `median ${s.median_authors_per_paper}`],
     ['Newcomers', me.newcomer_share, prev?.newcomer_share, share0, 'pts',
-      'authors with no earlier paper at a tracked conference'],
+      `authors with no paper at ${familyOf(DATA.conference).tracked}`],
     ['Newcomer-led papers', me.newcomer_first_author_share, prev?.newcomer_first_author_share, share0, 'pts',
       'first author is a newcomer'],
     ['Returning authors', me.returning_share, null, share0, null,
@@ -2071,9 +2148,11 @@ function render() {
     const r = a.raw;
     if (r.ambiguous) {
       cell.append(el('span', { class: 'badge warn', text: 'may merge people',
-        title: 'Several registered Anthology people share this name and these mentions carry ' +
+        title: isMl(r.key) ? 'Several people with this name share the institution and these mentions carry ' +
+          'no conference account, so these papers may belong to several people.'
+          : 'Several registered Anthology people share this name and these mentions carry ' +
           'no person ID, so these papers may belong to several people.' }));
-    } else if (r.namesakes > 0) {
+    } else if (r.namesakes > 0 && r.id) {
       cell.append(el('span', { class: 'badge', title: `Anthology person ID: ${r.id}`, text: 'ID' }));
     }
     const affs = r.affiliations;
@@ -2091,6 +2170,12 @@ function render() {
   }
 }
 
+// How the papers of an ML person were put together.
+const mlPersonNote = p => p.ambiguous
+  ? `These papers may belong to several people named ${p.name}.`
+  : 'Matched across ICLR, ICML and NeurIPS by conference account, or by name plus institution. ' +
+    'Papers under another institution may be listed separately.';
+
 /* Author detail panel */
 function openPanel(a, trigger) {
   lastFocus = trigger || null;
@@ -2103,7 +2188,8 @@ function openPanel(a, trigger) {
   $('p-affs').textContent = (a.affiliations && a.affiliations.length) ? a.affiliations.join(' · ') : '';
   const pid = $('p-id');
   pid.textContent = '';
-  if (a.id) {
+  if (isMl(a.key)) pid.textContent = mlPersonNote(a);
+  else if (a.id) {
     pid.append('Anthology profile ', el('a', { href: `https://aclanthology.org/people/${a.id}/`,
       target: '_blank', rel: 'noopener', text: a.id }));
   } else {
@@ -2146,7 +2232,8 @@ function openPerson(key, rec, trigger) {
   $('p-affs').textContent = rec.aff?.length ? `Latest affiliation: ${rec.aff.join(' · ')}` : '';
   const pid = $('p-id');
   pid.textContent = '';
-  if (!rec.ambiguous) pid.append('Anthology profile ', el('a', {
+  if (isMl(key)) pid.textContent = mlPersonNote(rec);
+  else if (!rec.ambiguous) pid.append('Anthology profile ', el('a', {
     href: `https://aclanthology.org/people/${key.replace(/^~/, '')}/`, target: '_blank', rel: 'noopener',
     text: key.replace(/^~/, '') }));
   showPanel();
@@ -2175,7 +2262,7 @@ function closePanel() {
 /* Cross-venue history of one person (data/people/<shard>.json) */
 function personShard(key) {
   const c = key[0].toLowerCase();
-  const s = c >= 'a' && c <= 'z' ? c : '_';
+  const s = (isMl(key) ? 'ml-' : '') + (c >= 'a' && c <= 'z' ? c : '_');  // as _shard in stats.py
   if (!PEOPLE_SHARDS.has(s)) PEOPLE_SHARDS.set(s, loadJSON(`data/people/${s}.json`));
   return PEOPLE_SHARDS.get(s);
 }
@@ -2680,7 +2767,7 @@ function renderAuthorTeams() {
   barsOrNone($('atrios'), rows(trios, 3), 'No trio co-authored 2+ papers.');
 }
 
-/* Awards tab: shown only for volumes with Anthology award tags. */
+/* Awards tab: shown only for volumes with awards on record. */
 const MIN_RATE_PAPERS = 10;
 // groups: Map label -> [awarded, papers]; groups under MIN_RATE_PAPERS papers are hidden.
 function rateBars(host, groups, empty) {
@@ -2693,10 +2780,10 @@ function rateBars(host, groups, empty) {
 }
 
 function renderAwards() {
-  const s = DATA.stats, names = DATA.institutions.map(i => i.name);
+  const s = DATA.stats, names = DATA.institutions.map(i => i.name), fam = familyOf(DATA.conference);
   $('aw-note').textContent = `${fmt(s.award_papers)} of ${fmt(s.papers)} papers ` +
-    `(${pct(s.award_papers / s.papers)}) carry an award tag in the ACL Anthology. Award names are ` +
-    'grouped into categories; the Anthology does not record every award, so missing awards are possible.';
+    `(${pct(s.award_papers / s.papers)}) ${fam.awardNote}. Award names are ` +
+    `grouped into categories; ${fam.awardGaps}, so missing awards are possible.`;
   barsOrNone($('aw-cats'), Object.entries(s.award_dist || {}).map(([cat, n]) => ({
     label: AWARD_LABELS[cat] || cat, value: n, text: fmt(n),
     tip: `${AWARD_LABELS[cat] || cat}: ${n} awards` })), 'No award names recorded.');
@@ -2781,7 +2868,13 @@ function renderAwardTable() {
 
 /* Topics */
 function renderTopics() {
-  const s = DATA.stats, prev = prevEdition(DATA);
+  const s = DATA.stats, only = titleOnly(INDEX.find(e => e.id === DATA.id));
+  const before = prevEdition(DATA);
+  const prev = only || titleOnly(before) ? null : before;  // titles alone match fewer topics
+  $('topics-note').textContent = only
+    ? `Titles only: no abstracts of ${DATA.conference} ${DATA.year} are available, so these shares read low and ` +
+      'are not compared with other editions. A paper can match several topics.'
+    : 'Topics come from keyword matches in titles and abstracts; a paper can match several topics.';
   const topics = Object.entries(s.topics || {}).sort((a, b) => b[1] - a[1]);
   const moved = prev?.topics ? topics.map(([k, v]) => [k, v - (prev.topics[k] ?? 0)])
     .sort((a, b) => b[1] - a[1]) : [];
@@ -2880,7 +2973,7 @@ async function runSearch() {
     if (people.length === 8) break;
   }
   for (const [name, key, n, aff] of people) items.push({ kind: 'Person', label: name,
-    meta: `${aff ? `${aff} · ` : ''}${plural(n, 'paper')}`,
+    meta: `${FAMILIES[isMl(key) ? 'ml' : 'acl'].short} · ${aff ? `${aff} · ` : ''}${plural(n, 'paper')}`,
     go: async trigger => {
       const rec = (await personShard(key))[key];
       if (rec) openPerson(key, rec, trigger);
@@ -3014,7 +3107,7 @@ $('net-n').addEventListener('change', renderNetwork);
 $('net-min').addEventListener('input', renderNetwork);
 $('pt-q').addEventListener('input', renderPairTrends);
 $('pt-n').addEventListener('change', renderPairTrends);
-for (const id of ['cmp-metric', 'cmp-scope', 'cmp-from']) $(id).addEventListener('change', renderCompare);
+for (const id of ['cmp-metric', 'cmp-family', 'cmp-scope', 'cmp-from']) $(id).addEventListener('change', renderCompare);
 $('geo-conf').addEventListener('change', () =>
   countryChart($('geo-conf').value, $('geo-chart'), $('geo-take'), $('geo-sub')));
 $('sector-conf').addEventListener('change', () =>
