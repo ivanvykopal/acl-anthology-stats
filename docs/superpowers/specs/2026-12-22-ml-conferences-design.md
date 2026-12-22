@@ -112,6 +112,8 @@ newcomer shares at most 2.1 points higher. Rules, in order:
   spotlight marker (most of 2020). ICLR 2023 "notable-top-5%" is `oral` and "notable-top-25%"
   is `spotlight`; ICML 2022 "Long Presentation" is `oral`.
 - Paper URL: `paper_url` or `paper_pdf_url` when it is a real link, else the virtual-site page.
+  ICLR 2020 has neither (its pages are gone), so its OpenReview links come from the
+  conference's own `iclr.cc/virtual_2020/papers.json`.
 - The NeurIPS 2021 export leaves out that year's Datasets & Benchmarks track, so its papers are
   missing from the site.
 
@@ -121,7 +123,11 @@ newcomer shares at most 2.1 points higher. Rules, in order:
 - `refs.py` gains an alias table for frequent forms ROR misses (`MIT`: 2,511 author slots,
   `Purdue University`: 1,308, `UCLA`, `Google Brain`, `Stanford`, `CMU`, …).
 - **The aliases also apply to *CL editions**, because institution pages cover both families.
-  Their institution, country and sector figures will rise slightly.
+  Their institution, country and sector figures move slightly. Aliases are tried only after every
+  direct match, and a campus split off by a comma is joined first ("University of Maryland,
+  Baltimore County").
+- When several ROR organisations share a name, the one with most children wins, then the lowest
+  ID. Before, names such as "NTT" and "NEC" could resolve differently in each build.
 
 ### Topics
 

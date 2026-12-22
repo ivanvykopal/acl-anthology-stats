@@ -242,7 +242,8 @@ class Ror:
                     len(ranked) > 1 and self.orgs[ranked[0]][3] == self.orgs[ranked[1]][3]):
                 return None
             top = ranked[:1]
-        disp, cc, _, _, kind = self.orgs[top[0]]
+        # The id breaks ties, so that every build picks the same org.
+        disp, cc, _, _, kind = self.orgs[min(top, key=lambda i: (-self.orgs[i][3], i))]
         # Drop ROR's country qualifier: "Amazon (United States)" -> "Amazon".
         return re.sub(r"\s*\([^)]*\)\s*$", "", disp), cc, kind
 

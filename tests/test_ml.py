@@ -179,6 +179,11 @@ class LinkPeople(unittest.TestCase):
                                M("iclr", 2024, 2, "Yang Liu", "B", 2))
         self.assertNotEqual(a, b)
 
+    def test_key_names_the_earliest_mention(self):
+        self.assertEqual(self.keys(M("iclr", 2021, 1, "Yang Liu", "A", None),
+                                   M("neurips", 2020, 5, "Yang Liu", "A", None)),
+                         ["yang-liu~neurips2020-5-0"] * 2)
+
     def test_order_does_not_matter(self):
         ms = [M("iclr", 2024, 1, "Yang Liu", "A", 1), M("icml", 2024, 1, "Yang Liu", "A", 9),
               M("icml", 2025, 1, "Yang Liu", "B", 9), M("iclr", 2024, 2, "Yang Liu", "B", 2),
@@ -265,6 +270,19 @@ class Loading(unittest.TestCase):
         self.write([rec(1, "Two")], awards=Awards.PAGE)
         records = ml.load_editions(StubRor())[0]["2026.icml"][0]
         self.assertEqual(records[0]["award"], ["Outstanding Paper Award"])
+
+    def test_iclr_2020_links_to_openreview(self):
+        # Its virtual-site pages are gone; the conference's own paper list has the OpenReview ids.
+        (self.dir / "iclr-2020.json").write_text(json.dumps(
+            {"results": [rec(1, "Known &amp; Listed"), rec(2, "Renamed")]}), encoding="utf-8")
+        (self.dir / "iclr-2020-awards.html").write_text("", encoding="utf-8")
+        (self.dir / "iclr-2020-forums.json").write_text(json.dumps(
+            [{"forum": "abc", "content": {"title": "Known & Listed"}}]), encoding="utf-8")
+        with mock.patch.object(ml, "EDITIONS", {"2020.iclr": ("iclr", 2020)}):
+            records = ml.load_editions(StubRor())[0]["2020.iclr"][0]
+        self.assertEqual([r["url"] for r in records],
+                         ["https://openreview.net/forum?id=abc",
+                          "https://iclr.cc/virtual/2020/papers.html"])
 
     def test_non_affiliation_never_links(self):
         self.write([rec(i, f"P{i}", authors=[
