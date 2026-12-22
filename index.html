@@ -459,7 +459,7 @@
           <div id="ed-countries"></div>
         </section>
       </div>
-      <details class="panel-box">
+      <details class="panel-box" id="community-box">
         <summary><h2>More about the author community</h2>
           <span class="sub">Prolific authors, concentration, data coverage</span></summary>
         <div class="grid2">
@@ -819,9 +819,10 @@ const FAMILIES = {
     awardGaps: 'the Anthology does not record every award',
     abstracts: 'Older editions rarely have abstracts in the Anthology, so their topics come from titles only and read low.' },
   ml: { label: 'ML conferences', short: 'ML',
-    tracked: 'an earlier ICLR, ICML or NeurIPS (tracked since 2020)',
-    editionsSub: 'Open a year for its authors, institutions and awards. Data starts in 2020, so there is no ' +
-      'newcomer share for 2020 and those of the next years read high.',
+    tracked: 'an earlier tracked ML conference (NeurIPS since 2013, ICLR and ICML since 2020)',
+    editionsSub: 'Open a year for its details. The proceedings list institutions only from 2013 for NeurIPS and ' +
+      'from 2020 for ICLR and ICML. Without them, people with the same name cannot be told apart, so earlier ' +
+      'editions count distinct author names and have no figures for newcomers or returning authors.',
     awards: 'the awards announced by the conference', noAwards: 'There are no paper awards on record',
     missingAwards: 'No paper awards on record', awardNote: 'have an award announced by the conference',
     awardGaps: 'the conference pages may not list every award', abstracts: '' },
@@ -832,6 +833,8 @@ const isMl = key => key.indexOf('~', 1) > 0;
 // ML editions whose abstracts are not available: topics match titles only, so they are not
 // comparable with the other editions.
 const titleOnly = e => e?.family === 'ml' && e.abstract_coverage < 0.5;
+// The source lists no institutions, so its authors are only known by name.
+const namesOnly = e => e?.people === false;
 const EDITION_NOTES = { '2021.neurips':
   'The source leaves out the Datasets & Benchmarks track of this year.' };
 // Conferences grouped by family, then by CORE rank (from the index) and name; unranked last.
@@ -1131,19 +1134,23 @@ async function init() {
 /* Measures shown over time. get(e) overrides e[key]; gate(e) hides an edition's value when
    its affiliation or country data is too sparse. */
 const share0 = v => pct(v, 0), share1 = v => pct(v, 1);
+const ML_TRACKED = 'Authors are tracked since 2013 at NeurIPS and since 2020 at ICLR and ICML, so the first ' +
+  'years after each of these read high.';
 const METRICS = [
   { key: 'papers', label: 'Accepted papers', f: fmt },
   { key: 'growth', label: 'Change in papers vs the previous edition', f: v => signedPct(v), pct: true,
     get: e => { const p = prevOf(e); return p?.papers ? e.papers / p.papers - 1 : null; } },
-  { key: 'unique_authors', label: 'Authors', f: fmt },
+  { key: 'unique_authors', label: 'Authors', f: fmt,
+    note: 'NeurIPS before 2013 and ICLR and ICML before 2020 count distinct names, because their proceedings ' +
+      'list no institutions to tell people with the same name apart.' },
   { key: 'avg_authors_per_paper', label: 'Authors per paper (average)', f: v => v.toFixed(1) },
   { key: 'single_author_share', label: 'Single-author papers', f: share1, pct: true },
   { key: 'newcomer_share', label: 'Authors new to the tracked conferences', f: share0, pct: true,
     note: 'Authors with no paper in an earlier year at any tracked conference of the same group (*CL or ML) and ' +
-      'paper group (main, Findings or workshops). ML conferences are tracked since 2020, so their first years read high.' },
+      `paper group (main, Findings or workshops). ${ML_TRACKED}` },
   { key: 'newcomer_first_author_share', label: 'Papers with a newcomer as first author', f: share0, pct: true,
     note: 'Papers whose first author has no paper in an earlier year at any tracked conference of the same group ' +
-      '(*CL or ML). ML conferences are tracked since 2020, so their first years read high.' },
+      `(*CL or ML). ${ML_TRACKED}` },
   { key: 'returning_share', label: 'Authors of the previous edition who publish again', f: share0, pct: true,
     note: 'Share of the previous edition\'s authors with a paper in this edition.' },
   { key: 'findings_share', label: 'Findings share of accepted papers', f: share0, pct: true,
@@ -1362,7 +1369,7 @@ function renderHome() {
   const inY = INDEX.filter(e => e.year === Y && (e.scope === 'main' || e.scope === 'findings'));
   $('home-lede').textContent = `${fmt(main.length)} editions of ${listJoin(confs)} from ${Y0} to ${Y}, ` +
     `with ${fmt(total)} papers. The *CL conferences include Findings and co-located workshops; ` +
-    'ICLR, ICML and NeurIPS cover the main conference since 2020. ' +
+    'ICLR, ICML and NeurIPS cover the main conference. ' +
     'Pick a conference to see every edition, or a year to see its authors, institutions and awards.';
   const card = (label, value, hint) => el('div', { class: 'card' },
     el('span', { class: 'label', text: label }), el('b', { text: value }),
@@ -1446,11 +1453,16 @@ function familyFacts(main) {
     .sort((a, b) => b.g - a.g);
   if (growth.length) add(growth[0].g, `Latest editions: ${growth.map(({ L, P, g }) =>
     `${L.conference} ${L.year} ${signedPct(g)} vs ${P.year}`).join(', ')} (main-conference papers).`);
+  // ML editions gain data in different years: compare from the first year in which every
+  // edition has the figure, or a change of mix would read as a trend.
+  const complete = ok => years.find(y => y >= Yb && at(y).every(ok));
+  const isMlFamily = main[0].family === 'ml';
   const cmp = (label, get, f, unit, ents = y => at(y)) => {
-    const v1 = wavg(ents(Y), get), v0 = Yb === Y ? null : wavg(ents(Yb), get);
+    const y0 = isMlFamily ? complete(e => get(e) != null) ?? Y : Yb;
+    const v1 = wavg(ents(Y), get), v0 = y0 === Y ? null : wavg(ents(y0), get);
     if (v1 == null) return;
     if (v0 == null) { add(0, `${label}: ${f(v1)} in ${Y}.`); return; }
-    add(v1 - v0, `${label}: ${f(v0)} in ${Yb}, ${f(v1)} in ${Y}${unit ? ` (${unit(v1, v0)})` : ''}.`);
+    add(v1 - v0, `${label}: ${f(v0)} in ${y0}, ${f(v1)} in ${Y}${unit ? ` (${unit(v1, v0)})` : ''}.`);
   };
   cmp('Authors per paper, on average', e => e.avg_authors_per_paper, v => v.toFixed(1), (a, b) => signedPct(a / b - 1));
   cmp('Single-author papers', e => e.single_author_share, share0, (a, b) => ppChange(a - b));
@@ -1458,8 +1470,8 @@ function familyFacts(main) {
   cmp('Papers with a newcomer as first author', e => e.newcomer_first_author_share, share0, (a, b) => ppChange(a - b));
   cmp('Authors of the previous edition who published again', e => e.returning_share, share0, (a, b) => ppChange(a - b));
   // Affiliation-based facts start at the first year with enough data.
-  const yAff = years.find(y => at(y).some(affOk));
-  const yCc = years.find(y => at(y).some(ccOk));
+  const yAff = isMlFamily ? complete(affOk) : years.find(y => at(y).some(affOk));
+  const yCc = isMlFamily ? complete(ccOk) : years.find(y => at(y).some(ccOk));
   const ind = y => wavg(at(y).filter(affOk), e => e.industry_share);
   if (yAff != null && ind(Y) != null) {
     const v1 = ind(Y), v0 = yAff < Y ? ind(yAff) : null;
@@ -1490,8 +1502,10 @@ function familyFacts(main) {
   if (yF != null && fShare(Y) != null) add(yF < Y ? fShare(Y) - fShare(yF) : 0,
     `Findings share of accepted papers: ${yF < Y ? `${pct(fShare(yF), 0)} in ${yF}, ` : ''}${pct(fShare(Y), 0)} in ${Y}.`);
   return [el('p', { class: 'sub', text: `Main conferences of ${Y} against ${Yb}, all series together and weighted ` +
-    'by papers.' + (yAff != null && yAff > Yb ? ` Affiliation data starts in ${yAff}, so industry and ` +
-      `country figures compare with ${yAff}.` : '') }),
+    'by papers.' + (yAff != null && yAff > Yb ? isMlFamily
+      ? ` All ML conferences list institutions from ${yAff}, so figures about people, industry and countries ` +
+        'compare with that year or later.'
+      : ` Affiliation data starts in ${yAff}, so industry and country figures compare with ${yAff}.` : '') }),
   el('ul', { class: 'facts' }, ...facts.map(([d, text]) => el('li', {},
     el('span', { class: 'ic', 'aria-hidden': 'true', text: arrow(Math.abs(d) < 0.005 ? 0 : d) }), el('span', { text }))))];
 }
@@ -1862,9 +1876,12 @@ async function selectVolume(id, tab = null) {
   }
   const tabChanged = tab && tab !== activeTab;
   if (tab) activeTab = tab;
-  // No awards on record for this volume: no Awards tab.
+  // No awards on record for this volume: no Awards tab. Without institutions, ML editions have
+  // no people to list either.
   $('tab-awards').hidden = !DATA.stats.award_papers;
-  if ($('tab-awards').hidden && activeTab === 'awards') activeTab = 'overview';
+  for (const t of ['authors', 'inst', 'collab']) $(`tab-${t}`).hidden = namesOnly(DATA);
+  if ($(`tab-${activeTab}`).hidden) activeTab = 'overview';
+  $('community-box').hidden = namesOnly(DATA);
   const same = id === currentId && mode === 'vol';
   currentId = id;
   confMode = null;
@@ -1880,7 +1897,7 @@ async function selectVolume(id, tab = null) {
   $('title').textContent = `${DATA.conference} ${DATA.year}: ${SCOPE_LABELS[scopeOf()].toLowerCase()}`;
   setDocTitle(`${DATA.conference} ${DATA.year}`);
   $('src').textContent = DATA.family === 'ml'
-    ? `${DATA.title}, from ${DATA.conference.toLowerCase()}.cc`
+    ? `${DATA.title}, from ${DATA.source}`
     : `${DATA.title} (ACL Anthology ${DATA.id.split('+')[0]})`;
   $('lede').textContent = editionLede(DATA, me);
   focusHeading($('title'));
@@ -1943,8 +1960,10 @@ function showTab(name) {
 /* One-paragraph summary of an edition, from its stats and index entry. */
 function editionLede(d, me) {
   const s = d.stats, prev = prevEdition(d);
-  const parts = [`${fmt(s.papers)} papers by ${fmt(s.unique_authors)} authors` +
+  const parts = [`${fmt(s.papers)} papers by ${fmt(s.unique_authors)} ${namesOnly(d) ? 'distinct author names' : 'authors'}` +
     (prev?.papers ? `, ${signedPct(s.papers / prev.papers - 1)} papers compared with ${prev.year}.` : '.')];
+  if (namesOnly(d)) parts.push('The source lists no institutions, so people with the same name cannot be told ' +
+    'apart: this edition has no author, institution or country figures.');
   if (me.newcomer_share != null) parts.push(`${pct(me.newcomer_share, 0)} of the authors had no paper at ` +
     familyOf(d.conference).tracked + (me.newcomer_first_author_share != null
       ? `, and ${pct(me.newcomer_first_author_share, 0)} of the papers have such a newcomer as first author.` : '.'));
@@ -1962,7 +1981,9 @@ function renderOverview() {
   // [label, value, previous value, format, change kind: rel(ative) | pts | abs, hint]
   const items = [
     ['Papers', s.papers, prev?.papers, fmt, 'rel'],
-    ['Authors', s.unique_authors, prev?.unique_authors, fmt, 'rel'],
+    [namesOnly(DATA) ? 'Author names' : 'Authors', s.unique_authors,
+      namesOnly(DATA) === namesOnly(prev) ? prev?.unique_authors : null, fmt, 'rel',
+      namesOnly(DATA) ? 'distinct names' : ''],
     ['Authors per paper', s.avg_authors_per_paper, prev?.avg_authors_per_paper, v => v.toFixed(1), 'abs',
       `median ${s.median_authors_per_paper}`],
     ['Newcomers', me.newcomer_share, prev?.newcomer_share, share0, 'pts',
@@ -2072,6 +2093,7 @@ function renderOverview() {
       null, { fill: `${DATA.year}`, tick: prev ? `${prev.year}` : '' });
   }
 
+  if (namesOnly(DATA)) return;  // the community box is hidden
   const meters = $('meters');
   meters.textContent = '';
   for (const [label, v, note] of [
@@ -2853,7 +2875,7 @@ function renderAwardTable() {
     r.p.authors.forEach((k, i) => {
       const a = AUTHORS.get(k);
       if (i) authors.append(', ');
-      if (!a) { authors.append(k); return; }
+      if (!a || namesOnly(DATA)) { authors.append(a?.name ?? k); return; }
       const btn = el('button', { class: 'name-btn', text: a.name });
       btn.addEventListener('click', () => openPanel(a, btn));
       authors.append(btn);

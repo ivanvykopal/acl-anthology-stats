@@ -232,19 +232,54 @@ class Loading(unittest.TestCase):
         (self.dir / "icml-2026.bib").write_text(bib, encoding="utf-8")
 
     def test_bad_download_keeps_cache(self):
-        self.write([rec(1, "A")])
-        before = (self.dir / "icml-2026.json").read_bytes()
+        self.write([rec(1, "A")], awards="old")
         with (mock.patch.object(ml, "_get", return_value=b"<!doctype html>"),
-              self.assertRaisesRegex(RuntimeError, r"icml\.cc/static/virtual/data/icml-2026")):
+              self.assertRaisesRegex(RuntimeError, r"icml\.cc/virtual/2026/awards_detail")):
             ml.ensure_exports(refresh=True)
-        self.assertEqual((self.dir / "icml-2026.json").read_bytes(), before)
+        self.assertEqual((self.dir / "icml-2026-awards.html").read_text(encoding="utf-8"), "old")
+
+    def test_never_downloads_what_robots_txt_disallows(self):
+        self.write([rec(1, "A")])
+        urls = []
+        def get(url):
+            urls.append(url)
+            return b"Successful Page Load @InProceedings"
+        with mock.patch.object(ml, "_get", get):
+            ml.ensure_exports(refresh=True)
+            self.assertTrue(urls)
+            self.assertEqual([u for u in urls if "/static/" in u], [])
+            (self.dir / "icml-2026.json").unlink()
+            with self.assertRaisesRegex(RuntimeError, "icml-2026.json.*robots.txt"):
+                ml.ensure_exports()
+
+    OLD = ({"id": 0, "title": "P", "aliases": {"p"}, "abstract": "", "url": "u", "track": "poster",
+            "award": [], "authors": [("Yang Liu", "MIT", None), ("Ada Lovelace", "MIT", None)]},
+           {"id": 1, "title": "Q", "aliases": {"q"}, "abstract": "", "url": "u", "track": "poster",
+            "award": [], "authors": [("Yang Liu", "MIT", None)]})
+
+    def test_older_edition_with_institutions_is_linked(self):
+        self.write([rec(1, "A", authors=[{"id": 5, "fullname": "Yang Liu", "institution": "MIT"}])])
+        editions, _ = ml.load_editions(StubRor(), {"2013.neurips": ("neurips", 2013, self.OLD)})
+        self.assertTrue(editions["2013.neurips"].identified)
+        self.assertEqual([[a[2] for a in r["authors"]] for r in editions["2013.neurips"].records],
+                         [["yang-liu~icml-5", "ada-lovelace~neurips2013-0-1"], ["yang-liu~icml-5"]])
+
+    def test_older_edition_without_institutions_has_names_only(self):
+        self.write([rec(1, "A", authors=[{"id": 5, "fullname": "Yang Liu", "institution": "MIT"}])])
+        old = [{**p, "authors": [(n, None, None) for n, _, _ in p["authors"]]} for p in self.OLD]
+        editions, people = ml.load_editions(StubRor(), {"2005.icml": ("icml", 2005, old)})
+        self.assertFalse(editions["2005.icml"].identified)
+        self.assertTrue(editions["2026.icml"].identified)
+        self.assertEqual([[a[2] for a in r["authors"]] for r in editions["2005.icml"].records],
+                         [["yang-liu~icml2005", "ada-lovelace~icml2005"], ["yang-liu~icml2005"]])
+        self.assertEqual(people["yang-liu~icml2005"], ("Yang Liu", True))
 
     def test_blank_author_dropped(self):
         self.write([rec(1, "A", authors=[
             {"id": 5, "fullname": " ", "institution": "MIT"},
             {"id": 6, "fullname": "Ada Lovelace", "institution": "MIT"}])])
         editions, people = ml.load_editions(StubRor())
-        records, excluded = editions["2026.icml"]
+        records, excluded, _ = editions["2026.icml"]
         self.assertEqual(records[0]["authors"],
                          [("Ada Lovelace", "MIT", "ada-lovelace~icml-6")])
         self.assertEqual(people, {"ada-lovelace~icml-6": ("Ada Lovelace", False)})

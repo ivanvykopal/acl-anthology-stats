@@ -3,7 +3,9 @@
 virtual/ caches, per edition, the export (<conf>-<year>.json) and the awards page
 (<conf>-<year>-awards.html), plus the PMLR bibliography that supplies the abstracts missing
 from the ICML 2026 export and ICLR 2020's own paper list, which has the OpenReview ids.
-Missing files are downloaded on demand.
+Missing files are downloaded on demand, except the exports: they are under /static, which the
+sites' robots.txt closes to automated tools, so the build only uses the copies already there.
+Editions before 2020 come from history.py.
 """
 from __future__ import annotations
 
@@ -25,7 +27,9 @@ SITES = tuple(LABELS)  # also the order in which a person's key ID is chosen
 EDITIONS = {f"{y}.{c}": (c, y) for c in SITES for y in range(2026, 2019, -1)}
 
 VIRTUAL_DIR = Path("virtual")
-ALLOWED_HOSTS = {"iclr.cc", "icml.cc", "neurips.cc", "proceedings.mlr.press"}
+USER_AGENT = "acl-stats (+https://github.com/ivanvykopal/acl-anthology-stats)"
+ALLOWED_HOSTS = {"iclr.cc", "icml.cc", "neurips.cc", "proceedings.mlr.press", "papers.nips.cc",
+                 "mlanthology.org"}
 BIBS = {"2026.icml": "https://proceedings.mlr.press/v306/assets/bib/bibliography.bib"}
 
 # The ICLR 2020 export has no paper links, and unlike other editions its paper pages are gone.
@@ -72,7 +76,7 @@ def _get(url: str) -> bytes:
         conn = http.client.HTTPSConnection(u.netloc, timeout=120)
         try:
             conn.request("GET", u.path + (f"?{u.query}" if u.query else ""),
-                         headers={"User-Agent": "acl-stats"})
+                         headers={"User-Agent": USER_AGENT})
             resp = conn.getresponse()
             if resp.status in (301, 302, 303, 307, 308):
                 loc = resp.getheader("Location", "")
@@ -84,13 +88,6 @@ def _get(url: str) -> bytes:
         finally:
             conn.close()
     raise OSError(f"too many redirects for {url}")
-
-
-def _is_export(data: bytes) -> bool:
-    try:
-        return bool(json.loads(data)["results"])
-    except (ValueError, KeyError, TypeError):
-        return False
 
 
 def _forums(data: bytes | str) -> dict[str, str]:
@@ -107,11 +104,9 @@ def _is_forums(data: bytes) -> bool:
 
 
 def _sources() -> list[tuple[Path, str, Callable[[bytes], bool]]]:
-    """(cache file, URL, content check) of every source."""
+    """(cache file, URL, content check) of every source except the exports."""
     out: list[tuple[Path, str, Callable[[bytes], bool]]] = []
     for c, y in EDITIONS.values():
-        out.append((VIRTUAL_DIR / f"{c}-{y}.json",
-                    f"https://{c}.cc/static/virtual/data/{c}-{y}-orals-posters.json", _is_export))
         out.append((VIRTUAL_DIR / f"{c}-{y}-awards.html",
                     f"https://{c}.cc/virtual/{y}/awards_detail",
                     lambda data: b"Successful Page Load" in data))
@@ -131,7 +126,12 @@ def ensure_exports(refresh: bool = False) -> list[Path]:
 
     A file is replaced only by valid, different content, so unchanged data keeps outputs fresh."""
     VIRTUAL_DIR.mkdir(exist_ok=True)
-    paths = []
+    paths = [VIRTUAL_DIR / f"{c}-{y}.json" for c, y in EDITIONS.values()]
+    if missing := [p for p in paths if not p.exists()]:
+        c, y = missing[0].stem.split("-")
+        raise RuntimeError(
+            f"missing {missing[0]}: robots.txt closes this export to automated tools. Ask the "
+            f"organisers, then save https://{c}.cc/static/virtual/data/{c}-{y}-orals-posters.json there")
     for path, url, valid in _sources():
         paths.append(path)
         if path.exists() and not refresh:
@@ -170,13 +170,22 @@ def institution_key(ror: Ror, aff: str | None) -> str | None:
     return name if sector else norm(name) or None
 
 
-def load_editions(ror: Ror) -> tuple[dict[str, tuple[list[dict], int]], dict[str, tuple[str, bool]]]:
-    """Every edition from the cache, with people linked across all of them.
+class Edition(NamedTuple):
+    records: list[dict]  # as from stats.parse_papers; the author ID is the person key
+    excluded: int
+    # False when the source lists no institutions: people cannot be told apart, so the author
+    # keys only stand for the distinct names of the edition.
+    identified: bool
 
-    Returns edition id -> (records, excluded count) and person key -> (name, ambiguous).
-    Records have the shape of stats.parse_papers; the author ID is the person key."""
-    editions = {}
-    mentions, slots = [], []  # slots: the author list each mention belongs to
+
+MIN_WITH_INSTITUTION = 0.5  # share of author slots an edition needs to identify people
+
+
+def load_editions(ror: Ror, older: dict[str, tuple[str, int, list[dict]]] | None = None,
+                  ) -> tuple[dict[str, Edition], dict[str, tuple[str, bool]]]:
+    """Every edition from the cache plus the `older` ones (history.load_editions), with people
+    linked across all of them. Returns the editions by id and person key -> (name, ambiguous)."""
+    loaded: dict[str, tuple[str, int, list[dict], int]] = {}
     for vol, (conf, year) in EDITIONS.items():
         stem = VIRTUAL_DIR / f"{conf}-{year}"
         data = json.loads(stem.with_suffix(".json").read_text(encoding="utf-8"))
@@ -194,15 +203,29 @@ def load_editions(ror: Ror) -> tuple[dict[str, tuple[list[dict], int]], dict[str
             for p in papers:
                 p["url"] = next((forums[t] for t in sorted(p["aliases"]) if t in forums),
                                 FORUMS_FALLBACK)
+        loaded[vol] = (conf, year, papers, excluded)
+    for vol, (conf, year, papers) in (older or {}).items():
+        loaded[vol] = (conf, year, papers, 0)
+
+    editions, people = {}, {}
+    mentions, slots = [], []  # slots: the author list each mention belongs to
+    for vol, (conf, year, papers, excluded) in loaded.items():
+        affs = [aff for p in papers for _, aff, _ in p["authors"]]
+        identified = sum(map(bool, affs)) >= MIN_WITH_INSTITUTION * len(affs)
         for p in papers:
             authors, p["authors"] = p["authors"], []
             for pos, (name, aff, pid) in enumerate(authors):
-                if name:
+                if not name:
+                    continue
+                if identified:
                     mentions.append(Mention(conf, year, p["id"], pos, name,
                                             institution_key(ror, aff), pid))
                     slots.append((p["authors"], aff))
-        editions[vol] = (papers, excluded)
-    people = {}
+                else:
+                    key = f"{_slug(name)}~{conf}{year}"
+                    p["authors"].append((name, aff, key))
+                    people.setdefault(key, (name, True))
+        editions[vol] = Edition(papers, excluded, identified)
     for m, (authors, aff), (key, name, ambiguous) in zip(mentions, slots, link_people(mentions),
                                                          strict=True):
         authors.append((m.name, aff, key))
@@ -310,6 +333,10 @@ def select_papers(records: list[dict], conf: str, year: int) -> tuple[list[dict]
     return papers, excluded
 
 
+def _slug(name: str) -> str:
+    return norm(name).replace(" ", "-") or "x"
+
+
 class Mention(NamedTuple):
     """One author of one paper."""
     site: str
@@ -387,7 +414,7 @@ def link_people(mentions: list[Mention]) -> list[tuple[str, str, bool]]:
         else:
             first = mentions[ms[0]]
             src = f"{first.site}{first.year}-{first.record}-{first.pos}"
-        person = (f"{norm(name).replace(' ', '-') or 'x'}~{src}", name, where[ms[0]] in ambiguous)
+        person = (f"{_slug(name)}~{src}", name, where[ms[0]] in ambiguous)
         for i in ms:
             out[i] = person
     return out
