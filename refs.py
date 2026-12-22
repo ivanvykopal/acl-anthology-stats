@@ -134,6 +134,46 @@ COUNTRY_ALIASES = {
 }
 
 
+# Common short or research-lab forms that no ROR name covers -> a name ROR knows. Tried only
+# after the exact and loose lookups. "Swiss Federal Institute of Technology" without a city is
+# left out: it can be ETH Zurich or EPFL.
+ALIASES = {norm(alias): name for name, aliases in {
+    "Massachusetts Institute of Technology": ["MIT"],
+    "Purdue University West Lafayette": ["Purdue University"],
+    "University of California, Los Angeles": ["UCLA"],
+    "University of California, San Diego": ["UCSD"],
+    "Stanford University": ["Stanford"],
+    "Harvard University": ["Harvard"],
+    "Princeton University": ["Princeton"],
+    "Cornell University": ["Cornell"],
+    "Carnegie Mellon University": ["CMU"],
+    "New York University": ["NYU"],
+    "University College London": ["UCL"],
+    "University of Oxford": ["Oxford"],
+    "Hong Kong University of Science and Technology": ["HKUST"],
+    "University of Hong Kong": ["HKU"],
+    "National University of Singapore": ["NUS"],
+    "University of Science and Technology of China": ["USTC"],
+    "University of Maryland, College Park": ["University of Maryland"],
+    "École Polytechnique Fédérale de Lausanne": ["Swiss Federal Institute of Technology Lausanne"],
+    "University of Tübingen": ["University of Tuebingen"],
+    "Google": ["Google Brain"],
+    "Meta": ["Facebook AI Research", "Facebook AI", "Meta AI", "Meta FAIR"],
+    "Tencent": ["Tencent AI Lab", "Tencent Youtu Lab"],
+    "IBM": ["IBM Research", "IBM Research AI"],
+    "Huawei Technologies": ["Huawei", "Huawei Noah's Ark Lab"],
+    "Adobe Systems": ["Adobe", "Adobe Research"],
+    "Nvidia": ["NVIDIA Research"],
+    "Qualcomm": ["Qualcomm AI Research"],
+    "Salesforce": ["Salesforce Research"],
+    "Intel": ["Intel Labs"],
+    "Baidu": ["Baidu Research"],
+    "Amazon": ["Amazon Web Services"],
+    "Helmholtz Center for Information Security": [
+        "CISPA Helmholtz Center for Information Security"],
+}.items() for alias in aliases}
+
+
 # Affiliation strings that carry no institution.
 NON_AFFILIATIONS = {"na", "n a", "none", "independent", "independent researcher", "unaffiliated"}
 
@@ -210,7 +250,7 @@ class Ror:
         for ids in (self.exact.get(n), self.lax.get(loose(n))):
             if ids and (hit := self._pick(ids)):
                 return hit
-        return None
+        return self._lookup(ALIASES[n]) if n in ALIASES else None
 
     def match(self, aff: str) -> tuple[str, str | None, str | None] | None:
         """(institution, country code|None, sector|None), or None for non-affiliations like "NA".
